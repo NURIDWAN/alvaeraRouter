@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --primary: var(--color-slate-900);
+  --primary-foreground: var(--color-white);
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}
