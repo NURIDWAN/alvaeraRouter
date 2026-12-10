@@ -12,7 +12,10 @@ import (
 	"syscall"
 	"time"
 
+	"alvaerarouter/backend/internal/httpapi"
 	"alvaerarouter/backend/internal/identity"
+	"alvaerarouter/backend/internal/payments"
+	"alvaerarouter/backend/internal/wallet"
 	"alvaerarouter/backend/migrations"
 
 	"github.com/gin-gonic/gin"
@@ -69,6 +72,11 @@ func run(migrate bool) error {
 	defer redisClient.Close()
 
 	addr := envOr("HTTP_ADDR", "127.0.0.1:8080")
+	paymentService, sumopod, err := paymentConfig(db, origin, addr)
+	if err != nil {
+		return err
+	}
+
 	router := gin.New()
 	router.Use(gin.Recovery())
 	if err := router.SetTrustedProxies(nil); err != nil {
@@ -95,7 +103,19 @@ func run(migrate bool) error {
 		Origin:       origin,
 		SecureCookie: secureCookie,
 	}
-	auth.Mount(router.Group("/api/v1"))
+	api := router.Group("/api/v1", httpapi.RequestHeaders)
+	auth.Mount(api)
+	paymentHTTP := payments.HTTP{
+		Service: paymentService, Wallet: wallet.Store{DB: db}, Auth: auth, SumoPod: sumopod,
+	}
+	if secret := os.Getenv("SUMOPOD_WEBHOOK_SECRET"); paymentService.Mode == payments.Disabled && secret != "" {
+		probe, err := payments.NewWebhookProbe(secret)
+		if err != nil {
+			return err
+		}
+		paymentHTTP.WebhookProbe = probe
+	}
+	paymentHTTP.Mount(api)
 
 	server := &http.Server{
 		Addr:              addr,
@@ -109,10 +129,15 @@ func run(migrate bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	log.Printf("HTTP server listening on %s", listener.Addr())
+
 	serverErr := make(chan error, 1)
 	go func() {
-		log.Printf("HTTP server listening on %s", addr)
-		serverErr <- server.ListenAndServe()
+		serverErr <- server.Serve(listener)
 	}()
 
 	select {

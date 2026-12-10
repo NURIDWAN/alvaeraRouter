@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import {
-  AuthApiError,
-  authErrorMessage,
   login,
   logout,
   me,
   register,
   type Session,
 } from '@/features/auth/api'
+import { WalletPanel } from '@/features/wallet/WalletPanel'
+import { ApiError, apiErrorMessage } from '@/lib/api'
 
 type Mode = 'login' | 'register'
 
@@ -36,8 +36,8 @@ export default function App() {
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        if (cause instanceof AuthApiError && cause.status === 401) return
-        setError(authErrorMessage(cause))
+        if (cause instanceof ApiError && cause.status === 401) return
+        setError(apiErrorMessage(cause))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingSession(false)
@@ -73,7 +73,7 @@ export default function App() {
       }
       setPassword('')
     } catch (cause) {
-      setError(authErrorMessage(cause))
+      setError(apiErrorMessage(cause))
     } finally {
       setSubmitting(false)
     }
@@ -88,15 +88,35 @@ export default function App() {
       setSession(null)
       setNotice('Kamu sudah keluar.')
     } catch (cause) {
-      if (cause instanceof AuthApiError && cause.status === 401) {
+      if (cause instanceof ApiError && cause.status === 401) {
         setSession(null)
         setNotice('Sesi sudah berakhir. Silakan masuk kembali.')
       } else {
-        setError(authErrorMessage(cause))
+        setError(apiErrorMessage(cause))
       }
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (session?.role === 'customer') {
+    return (
+      <main className="min-h-dvh bg-slate-100 px-5 py-8">
+        <div className="mx-auto w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+          <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div>
+              <p className="text-sm font-semibold text-slate-600">AlvaeraRouter</p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight">Halo, {session.name}</h1>
+            </div>
+            <Button disabled={submitting} onClick={signOut}>
+              {submitting ? 'Sedang keluar…' : 'Keluar'}
+            </Button>
+          </header>
+          {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
+          <WalletPanel key={session.id} session={session} />
+        </div>
+      </main>
+    )
   }
 
   const registering = mode === 'register'

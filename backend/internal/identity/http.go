@@ -1,16 +1,14 @@
 package identity
 
 import (
-	"crypto/rand"
-	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"net/mail"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"alvaerarouter/backend/internal/httpapi"
 
 	"github.com/gin-gonic/gin"
 )
@@ -30,12 +28,6 @@ type credentials struct {
 }
 
 func (h HTTP) Mount(routes *gin.RouterGroup) {
-	routes.Use(func(c *gin.Context) {
-		// Buat ID sendiri agar input klien tidak menentukan identitas log/request.
-		c.Header("X-Request-Id", rand.Text())
-		c.Header("Cache-Control", "no-store")
-		c.Next()
-	})
 	routes.POST("/auth/register", h.requireOrigin, h.register)
 	routes.POST("/auth/login", h.requireOrigin, h.login)
 	routes.POST("/auth/logout", h.requireOrigin, h.logout)
@@ -44,7 +36,7 @@ func (h HTTP) Mount(routes *gin.RouterGroup) {
 
 func (h HTTP) requireOrigin(c *gin.Context) {
 	if c.GetHeader("Origin") != h.Origin {
-		apiError(c, http.StatusForbidden, "invalid_origin", "Asal permintaan tidak diizinkan.")
+		httpapi.Error(c, http.StatusForbidden, "invalid_origin", "Asal permintaan tidak diizinkan.")
 		return
 	}
 	c.Next()
@@ -58,21 +50,21 @@ func (h HTTP) register(c *gin.Context) {
 		credentials
 		Name string `json:"name"`
 	}
-	if !decodeJSON(c, &input) {
+	if !httpapi.DecodeJSON(c, &input) {
 		return
 	}
 	input.Name = strings.TrimSpace(input.Name)
 	input.Email = normalizeEmail(input.Email)
 	if input.Name == "" || !utf8.ValidString(input.Name) || utf8.RuneCountInString(input.Name) > 100 || strings.ContainsRune(input.Name, 0) {
-		apiError(c, http.StatusUnprocessableEntity, "validation_error", "Nama harus berisi 1–100 karakter.")
+		httpapi.Error(c, http.StatusUnprocessableEntity, "validation_error", "Nama harus berisi 1–100 karakter.")
 		return
 	}
 	if !validEmail(input.Email) {
-		apiError(c, http.StatusUnprocessableEntity, "validation_error", "Alamat email tidak valid.")
+		httpapi.Error(c, http.StatusUnprocessableEntity, "validation_error", "Alamat email tidak valid.")
 		return
 	}
 	if !validPassword(input.Password) {
-		apiError(c, http.StatusUnprocessableEntity, "validation_error", "Kata sandi harus berisi 15–128 karakter, maksimal 512 byte.")
+		httpapi.Error(c, http.StatusUnprocessableEntity, "validation_error", "Kata sandi harus berisi 15–128 karakter, maksimal 512 byte.")
 		return
 	}
 	profile, err := h.Service.Register(c.Request.Context(), input.Name, input.Email, input.Password)
@@ -88,7 +80,7 @@ func (h HTTP) login(c *gin.Context) {
 		return
 	}
 	var input credentials
-	if !decodeJSON(c, &input) {
+	if !httpapi.DecodeJSON(c, &input) {
 		return
 	}
 	input.Email = normalizeEmail(input.Email)
@@ -148,41 +140,15 @@ func (h HTTP) setCookie(c *gin.Context, token string, maxAge int) {
 func (h HTTP) allow(c *gin.Context, scope, value string, limit int) bool {
 	retry, err := h.Limiter.RetryAfter(c.Request.Context(), scope, value, limit)
 	if err != nil {
-		apiError(c, http.StatusServiceUnavailable, "rate_limiter_unavailable", "Layanan autentikasi sedang tidak tersedia.")
+		httpapi.Error(c, http.StatusServiceUnavailable, "rate_limiter_unavailable", "Layanan autentikasi sedang tidak tersedia.")
 		return false
 	}
 	if retry > 0 {
 		c.Header("Retry-After", strconv.Itoa(retry))
-		apiError(c, http.StatusTooManyRequests, "rate_limited", "Terlalu banyak percobaan. Coba lagi sebentar.")
+		httpapi.Error(c, http.StatusTooManyRequests, "rate_limited", "Terlalu banyak percobaan. Coba lagi sebentar.")
 		return false
 	}
 	return true
-}
-
-func decodeJSON(c *gin.Context, target any) bool {
-	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		apiError(c, http.StatusUnsupportedMediaType, "unsupported_media_type", "Gunakan application/json.")
-		return false
-	}
-	// Batasi body dan tolak field asing seperti role pada DTO registrasi.
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
-	decoder.DisallowUnknownFields()
-	err = decoder.Decode(target)
-	if err == nil {
-		if tail := decoder.Decode(new(any)); tail == io.EOF {
-			return true
-		} else if tail != nil {
-			err = tail
-		}
-	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		apiError(c, http.StatusRequestEntityTooLarge, "payload_too_large", "Ukuran permintaan terlalu besar.")
-	} else {
-		apiError(c, http.StatusBadRequest, "invalid_json", "Format JSON tidak valid atau berisi field asing.")
-	}
-	return false
 }
 
 func normalizeEmail(email string) string {
@@ -205,20 +171,46 @@ func validPassword(password string) bool {
 func handleServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrEmailTaken):
-		apiError(c, http.StatusConflict, "email_taken", "Email sudah terdaftar.")
+		httpapi.Error(c, http.StatusConflict, "email_taken", "Email sudah terdaftar.")
 	case errors.Is(err, ErrUnauthorized):
-		apiError(c, http.StatusUnauthorized, "unauthorized", "Kredensial atau sesi tidak valid.")
+		httpapi.Error(c, http.StatusUnauthorized, "unauthorized", "Kredensial atau sesi tidak valid.")
 	case errors.Is(err, ErrInvalidCSRF):
-		apiError(c, http.StatusForbidden, "invalid_csrf", "Token keamanan sesi tidak valid.")
+		httpapi.Error(c, http.StatusForbidden, "invalid_csrf", "Token keamanan sesi tidak valid.")
 	case errors.Is(err, ErrBusy):
-		apiError(c, http.StatusServiceUnavailable, "auth_busy", "Layanan autentikasi sedang sibuk.")
+		httpapi.Error(c, http.StatusServiceUnavailable, "auth_busy", "Layanan autentikasi sedang sibuk.")
 	default:
-		apiError(c, http.StatusServiceUnavailable, "auth_unavailable", "Layanan autentikasi sedang tidak tersedia.")
+		httpapi.Error(c, http.StatusServiceUnavailable, "auth_unavailable", "Layanan autentikasi sedang tidak tersedia.")
 	}
 }
 
-func apiError(c *gin.Context, status int, code, message string) {
-	c.AbortWithStatusJSON(status, gin.H{"error": gin.H{
-		"code": code, "message": message, "request_id": c.Writer.Header().Get("X-Request-Id"),
-	}})
+// Customer memakai sesi yang sama dengan login untuk semua rute produk.
+func (h HTTP) Customer(write bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if write && c.GetHeader("Origin") != h.Origin {
+			httpapi.Error(c, http.StatusForbidden, "invalid_origin", "Asal permintaan tidak diizinkan.")
+			return
+		}
+		session, err := h.session(c)
+		if err != nil {
+			handleServiceError(c, err)
+			return
+		}
+		if session.Profile.Role != "customer" {
+			httpapi.Error(c, http.StatusForbidden, "forbidden", "Rute ini khusus akun customer.")
+			return
+		}
+		if write && !h.Service.validCSRF(session.ID, c.GetHeader("X-CSRF-Token")) {
+			handleServiceError(c, ErrInvalidCSRF)
+			return
+		}
+		c.Set(customerKey, session.Profile.ID)
+		c.Next()
+	}
+}
+
+const customerKey = "identity.customer_id"
+
+// CustomerID dibaca setelah middleware Customer menyelesaikan autentikasi.
+func CustomerID(c *gin.Context) string {
+	return c.GetString(customerKey)
 }

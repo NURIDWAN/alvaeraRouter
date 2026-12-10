@@ -112,7 +112,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (activeSession
 }
 
 func (s *Service) Logout(ctx context.Context, session activeSession, csrfToken string) error {
-	if subtle.ConstantTimeCompare([]byte(csrfToken), []byte(s.csrfToken(session.ID))) != 1 {
+	if !s.validCSRF(session.ID, csrfToken) {
 		return ErrInvalidCSRF
 	}
 	return s.store.RevokeSession(ctx, session.ID)
@@ -120,6 +120,10 @@ func (s *Service) Logout(ctx context.Context, session activeSession, csrfToken s
 
 func (s *Service) sessionProfile(session activeSession) SessionProfile {
 	return SessionProfile{Profile: session.Profile, CSRFToken: s.csrfToken(session.ID)}
+}
+
+func (s *Service) validCSRF(sessionID, token string) bool {
+	return subtle.ConstantTimeCompare([]byte(token), []byte(s.csrfToken(sessionID))) == 1
 }
 
 func (s *Service) csrfToken(sessionID string) string {
