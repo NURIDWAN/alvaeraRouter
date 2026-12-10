@@ -87,6 +87,25 @@ Jika port host bentrok, ubah `POSTGRES_HOST_PORT` atau `REDIS_HOST_PORT` di `.en
 
 Konfigurasi Compose sudah tervalidasi, termasuk sintaks healthcheck. Uji startup tertahan karena sesi mengembalikan `permission denied` saat mengakses Docker daemon. Koneksi Go dan migrasi aplikasi masih tercatat pada M0.
 
+## Uji deploy di Railway
+
+1. Buat project uji dan tambahkan service PostgreSQL serta Redis. Biarkan kedua service memakai jaringan privat.
+2. Buat service aplikasi dari repositori GitHub `NURIDWAN/alvaeraRouter`, pilih branch yang memuat konfigurasi Railway, dan gunakan root repositori `/`. Railway membangun `Dockerfile`, menjalankan `/alvaerarouter -migrate` sebelum startup, dan memeriksa `/readyz`.
+3. Buat domain HTTPS untuk service aplikasi pada Public Networking dengan target port `8080`. Isi Variables berikut. Contoh memakai nama service `Postgres` dan `Redis`. Sesuaikan referensi jika namanya berbeda.
+
+```dotenv
+PORT=8080
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+REDIS_HOST=${{Redis.REDISHOST}}
+REDIS_HOST_PORT=${{Redis.REDISPORT}}
+REDIS_PASSWORD=${{Redis.REDISPASSWORD}}
+AUTH_ORIGIN=https://${{RAILWAY_PUBLIC_DOMAIN}}
+AUTH_CSRF_KEY=<hasil openssl rand -hex 32 khusus lingkungan uji>
+PAYMENT_MODE=disabled
+```
+
+Untuk domain kustom, isi `AUTH_ORIGIN` dengan URL HTTPS yang dipakai browser tanpa garis miring penutup. Service mendengarkan `PORT` dari Railway. Setelah deploy aktif, buka `/readyz` dan pastikan status HTTP 200. Dari halaman utama, coba daftar, login, refresh sesi, dan lihat saldo wallet. Untuk uji ini gunakan akun sintetis. Image mematok Node 24.16.0, Go 1.27.4, dan Debian 12.15-slim. [Dockerfile Railway](https://docs.railway.com/builds/dockerfiles) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql) · [Redis Railway](https://docs.railway.com/databases/redis)
+
 ## Mencoba wallet dan payment
 
 Backend dengan `PAYMENT_MODE=disabled` menyajikan saldo dan riwayat bagi customer. Untuk demo top up, mulai PostgreSQL dan Redis, lalu siapkan database simulasi satu kali dari root repo.

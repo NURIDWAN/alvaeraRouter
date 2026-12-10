@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -72,6 +73,9 @@ func run(migrate bool) error {
 	defer redisClient.Close()
 
 	addr := envOr("HTTP_ADDR", "127.0.0.1:8080")
+	if port := os.Getenv("PORT"); port != "" && os.Getenv("HTTP_ADDR") == "" {
+		addr = net.JoinHostPort("0.0.0.0", port)
+	}
 	paymentService, sumopod, err := paymentConfig(db, origin, addr)
 	if err != nil {
 		return err
@@ -81,6 +85,14 @@ func run(migrate bool) error {
 	router.Use(gin.Recovery())
 	if err := router.SetTrustedProxies(nil); err != nil {
 		return err
+	}
+	if staticDir := os.Getenv("STATIC_DIR"); staticDir != "" {
+		index := filepath.Join(staticDir, "index.html")
+		if info, err := os.Stat(index); err != nil || !info.Mode().IsRegular() {
+			return errors.New("STATIC_DIR must contain a built index.html")
+		}
+		router.StaticFile("/", index)
+		router.StaticFS("/assets", gin.Dir(filepath.Join(staticDir, "assets"), false))
 	}
 	router.GET("/healthz", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
