@@ -106,6 +106,12 @@ PAYMENT_MODE=disabled
 
 Untuk domain kustom, isi `AUTH_ORIGIN` dengan URL HTTPS yang dipakai browser tanpa garis miring penutup. Service mendengarkan `PORT` dari Railway. Setelah deploy aktif, buka `/readyz` dan pastikan status HTTP 200. Dari halaman utama, coba daftar, login, refresh sesi, dan lihat saldo wallet. Untuk uji ini gunakan akun sintetis. Image mematok Node 24.16.0, Go 1.27.4, dan Debian 12.15-slim. [Dockerfile Railway](https://docs.railway.com/builds/dockerfiles) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql) · [Redis Railway](https://docs.railway.com/databases/redis)
 
+## Frontend di Vercel
+
+1. Impor `NURIDWAN/alvaeraRouter` di Vercel. Pilih root directory `frontend` dan branch yang memuat `frontend/vercel.json`. Gunakan domain production yang stabil untuk uji login. [Deployment Git di Vercel](https://vercel.com/docs/git)
+2. Di Railway, buka Variables pada service aplikasi. Isi `AUTH_ORIGIN` dengan origin HTTPS Vercel yang persis dipakai pengguna, misalnya `https://contoh.vercel.app`. Hilangkan garis miring penutup, lalu deploy perubahan Railway. Backend menerima satu origin browser. Sesi dari domain Railway perlu dibuat ulang melalui login di domain Vercel.
+3. Buka domain Vercel dan coba daftar, login, refresh sesi, lihat saldo wallet, lalu logout. Request `/api/v1/*` diteruskan ke domain Railway yang tertulis di `frontend/vercel.json`. Saat domain backend berubah, perbarui tujuan rewrite dan deploy ulang frontend. Simpan kredensial PostgreSQL, Redis, dan `AUTH_CSRF_KEY` di Railway. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+
 ## Mencoba wallet dan payment
 
 Backend dengan `PAYMENT_MODE=disabled` menyajikan saldo dan riwayat bagi customer. Untuk demo top up, mulai PostgreSQL dan Redis, lalu siapkan database simulasi satu kali dari root repo.
