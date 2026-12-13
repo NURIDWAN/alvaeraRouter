@@ -49,3 +49,10 @@ func Error(c *gin.Context, status int, code, message string) {
 		"code": code, "message": message, "request_id": c.Writer.Header().Get("X-Request-Id"),
 	}})
 }
+
+func SecurityHeaders(c *gin.Context) {
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("X-Frame-Options", "DENY")
+	c.Header("Content-Security-Policy", "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'")
+	c.Next()
+}

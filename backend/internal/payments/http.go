@@ -2,14 +2,12 @@ package payments
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"io"
 	"log"
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"alvaerarouter/backend/internal/httpapi"
@@ -123,7 +121,7 @@ func (h HTTP) detail(c *gin.Context) {
 }
 
 func (h HTTP) list(c *gin.Context) {
-	limit, before, beforeID, ok := page(c)
+	limit, before, beforeID, ok := httpapi.Page(c)
 	if !ok {
 		return
 	}
@@ -135,14 +133,14 @@ func (h HTTP) list(c *gin.Context) {
 	var next *string
 	if len(orders) > limit {
 		orders = orders[:limit]
-		key := cursor(orders[limit-1].CreatedAt, orders[limit-1].ID)
+		key := httpapi.Cursor(orders[limit-1].CreatedAt, orders[limit-1].ID)
 		next = &key
 	}
 	c.JSON(http.StatusOK, gin.H{"data": orders, "next_cursor": next})
 }
 
 func (h HTTP) history(c *gin.Context) {
-	limit, before, beforeID, ok := page(c)
+	limit, before, beforeID, ok := httpapi.Page(c)
 	if !ok {
 		return
 	}
@@ -154,7 +152,7 @@ func (h HTTP) history(c *gin.Context) {
 	var next *string
 	if len(entries) > limit {
 		entries = entries[:limit]
-		key := cursor(entries[limit-1].CreatedAt, entries[limit-1].ID)
+		key := httpapi.Cursor(entries[limit-1].CreatedAt, entries[limit-1].ID)
 		next = &key
 	}
 	c.JSON(http.StatusOK, gin.H{"data": entries, "next_cursor": next})
@@ -249,35 +247,6 @@ func (h HTTP) rateLimit(scope string) gin.HandlerFunc {
 		}
 		c.Next()
 	}
-}
-
-func page(c *gin.Context) (int, time.Time, string, bool) {
-	var zero time.Time
-	limit, err := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	if err != nil || limit < 1 || limit > 100 {
-		httpapi.Error(c, http.StatusBadRequest, "invalid_limit", "Limit harus antara 1 dan 100.")
-		return 0, zero, "", false
-	}
-	value, present := c.GetQuery("cursor")
-	if !present {
-		return limit, zero, "", true
-	}
-	if len(value) <= 128 {
-		raw, err := base64.RawURLEncoding.DecodeString(value)
-		date, id, ok := strings.Cut(string(raw), "|")
-		if err == nil && ok && uuidPattern.MatchString(id) {
-			before, err := time.Parse(time.RFC3339Nano, date)
-			if err == nil {
-				return limit, before, id, true
-			}
-		}
-	}
-	httpapi.Error(c, http.StatusBadRequest, "invalid_cursor", "Cursor tidak valid.")
-	return 0, zero, "", false
-}
-
-func cursor(date time.Time, id string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(date.UTC().Format(time.RFC3339Nano) + "|" + id))
 }
 
 func billingError(c *gin.Context, err error) {

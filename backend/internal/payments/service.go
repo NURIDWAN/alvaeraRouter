@@ -142,6 +142,10 @@ func (s Service) claim(ctx context.Context, owner, key string, amount int64) (To
 	return order, created, err
 }
 
+func (s Service) BindMode(ctx context.Context) error {
+	return s.DB.WithContext(ctx).Transaction(s.ensureMode)
+}
+
 func (s Service) ensureMode(tx *gorm.DB) error {
 	var env struct{ Mode string }
 	err := tx.Table("payment_environment").Take(&env).Error

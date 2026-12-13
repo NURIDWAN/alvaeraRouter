@@ -185,6 +185,14 @@ func handleServiceError(c *gin.Context, err error) {
 
 // Customer memakai sesi yang sama dengan login untuk semua rute produk.
 func (h HTTP) Customer(write bool) gin.HandlerFunc {
+	return h.requireRole("customer", write)
+}
+
+func (h HTTP) Admin(write bool) gin.HandlerFunc {
+	return h.requireRole("admin", write)
+}
+
+func (h HTTP) requireRole(role string, write bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if write && c.GetHeader("Origin") != h.Origin {
 			httpapi.Error(c, http.StatusForbidden, "invalid_origin", "Asal permintaan tidak diizinkan.")
@@ -195,22 +203,34 @@ func (h HTTP) Customer(write bool) gin.HandlerFunc {
 			handleServiceError(c, err)
 			return
 		}
-		if session.Profile.Role != "customer" {
-			httpapi.Error(c, http.StatusForbidden, "forbidden", "Rute ini khusus akun customer.")
+		if session.Profile.Role != role {
+			httpapi.Error(c, http.StatusForbidden, "forbidden", "Peran akun tidak memiliki akses.")
 			return
 		}
 		if write && !h.Service.validCSRF(session.ID, c.GetHeader("X-CSRF-Token")) {
 			handleServiceError(c, ErrInvalidCSRF)
 			return
 		}
-		c.Set(customerKey, session.Profile.ID)
+		c.Set(actorKey, session.Profile.ID)
 		c.Next()
 	}
 }
 
-const customerKey = "identity.customer_id"
+const actorKey = "identity.actor_id"
 
 // CustomerID dibaca setelah middleware Customer menyelesaikan autentikasi.
 func CustomerID(c *gin.Context) string {
-	return c.GetString(customerKey)
+	return ActorID(c)
+}
+
+func ActorID(c *gin.Context) string {
+	return c.GetString(actorKey)
+}
+
+func (h HTTP) LimitActor(scope string, limit int) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if h.allow(c, scope, ActorID(c), limit) {
+			c.Next()
+		}
+	}
 }

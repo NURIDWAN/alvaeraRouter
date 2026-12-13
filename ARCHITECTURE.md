@@ -41,6 +41,10 @@ Wallet satu-satunya pemilik mutasi saldo. Use case lintas modul dapat meneruskan
 - Konfigurasi saat startup mencakup DB/Redis, origin dan trusted proxy, mode integrasi, secret sesi/key/webhook, batas request, URL checkout yang diizinkan, batas nominal, kredensial AI, alamat daemon dan mTLS. Gunakan mode `disabled`, `stub`, atau adapter terverifikasi per integrasi sesuai kebutuhan lingkungan. Mode sandbox wajib untuk payment sungguhan di demo. Data stub memakai database/volume demo sendiri agar event dan saldo simulasi terpisah dari hasil sandbox. Versi dependency dan image dipin saat bootstrap.
 - Gunakan React + TS dengan strict mode, Vite, Tailwind via plugin Vite, dan shadcn/ui sebagai komponen repo. Sediakan satu client HTTP yang memahami respons API dan cookie. [React TypeScript](https://react.dev/learn/typescript) · [TypeScript strict](https://www.typescriptlang.org/tsconfig/strict.html) · [Vite](https://vite.dev/guide/) · [Tailwind dengan Vite](https://tailwindcss.com/docs/installation/using-vite) · [shadcn/ui dengan Vite](https://ui.shadcn.com/docs/installation/vite)
 
+### Implementasi demo lokal
+
+Mode `stub` AI dan container dibatasi ke listener dan browser origin loopback. Startup mengikat database ke mode payment `stub`. Gateway AI memakai katalog dan ledger yang sama dengan dashboard, dengan respons simulasi berlabel di header. Worker simulasi container mengubah operasi dan state dalam satu transaksi PostgreSQL. Klaim dan rekonsiliasi Docker di bawah berlaku saat adapter VM tersedia.
+
 ## Alur dengan efek eksternal
 
 ### Checkout dan webhook
