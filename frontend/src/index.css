@@ -1,17 +1,78 @@
 @import "tailwindcss";
 
-:root {
-  --primary: var(--color-slate-900);
-  --primary-foreground: var(--color-white);
-}
-
 @theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning-surface: var(--warning-surface);
+}
+
+:root {
+  color-scheme: light;
+  --background: #f7f8fa;
+  --foreground: #172133;
+  --card: #fff;
+  --muted: #eef1f5;
+  --muted-foreground: #526076;
+  --primary: #244fc9;
+  --primary-foreground: #fff;
+  --accent: #e8efff;
+  --accent-foreground: #1f459f;
+  --border: #dbe1ea;
+  --ring: #3863cf;
+  --sidebar: #fff;
+  --destructive: #a52831;
+  --success: #146446;
+  --warning-surface: #fff3d5;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #10151e;
+  --foreground: #edf1f7;
+  --card: #191f2b;
+  --muted: #232c3c;
+  --muted-foreground: #adb8ca;
+  --primary: #91afff;
+  --primary-foreground: #101a36;
+  --accent: #24365e;
+  --accent-foreground: #cbd9ff;
+  --border: #384254;
+  --ring: #9bb5ff;
+  --sidebar: #151b26;
+  --destructive: #ffa3a7;
+  --success: #84dcaf;
+  --warning-surface: #3d3021;
 }
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-background text-foreground antialiased;
   }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  :where(button:not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
+.balance-overview {
+  color: #fff;
+  background-color: #142a61;
+  background-image: radial-gradient(ellipse at top right, #2550ad, transparent 70%);
+  border-color: #2c4d92;
 }

@@ -27,6 +27,7 @@ export type Transaction = {
   delta_microidr: string
   balance_after_microidr: string
   topup_id: string | null
+  usage_id: string | null
   created_at: string
 }
 
