@@ -1,18 +1,12 @@
+const productionBackendOrigin = 'https://api.alvaerarouter.biz.id'
 const backendTarget = process.env.API_PROXY_TARGET?.trim()
+const backend = backendTarget && URL.canParse(backendTarget) ? new URL(backendTarget) : null
+const validOverride = backend?.protocol === 'https:' &&
+  (backendTarget === backend.origin || backendTarget === `${backend.origin}/`)
+const backendOrigin = validOverride ? backend.origin : productionBackendOrigin
 
-if (!backendTarget) {
-  throw new Error('Set API_PROXY_TARGET to the HTTPS origin of the AlvaeraRouter backend.')
-}
-
-const backend = URL.canParse(backendTarget) ? new URL(backendTarget) : null
-if (
-  !backend ||
-  backend.protocol !== 'https:' ||
-  backend.username ||
-  backend.password ||
-  (backendTarget !== backend.origin && backendTarget !== `${backend.origin}/`)
-) {
-  throw new Error('API_PROXY_TARGET must be an HTTPS origin without credentials, a path, or a query.')
+if (!validOverride) {
+  console.warn('API_PROXY_TARGET is missing or invalid; using the AlvaeraRouter production API origin.')
 }
 
 export const config = {
@@ -22,6 +16,6 @@ export const config = {
   outputDirectory: 'dist',
   rewrites: ['/api/v1/:path*', '/v1/:path*', '/readyz'].map((source) => ({
     source,
-    destination: `${backend.origin}${source}`,
+    destination: `${backendOrigin}${source}`,
   })),
 }
