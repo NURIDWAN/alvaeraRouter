@@ -85,13 +85,13 @@ export function usePaged<T>(path: string) {
 
 export function ListingStatus({ error, count, empty }: { error: string; count?: number; empty: string }) {
   if (error) return <p className="text-sm text-destructive" role="alert">{error}</p>
-  if (count === undefined) return <p role="status">Memuat…</p>
+  if (count === undefined) return <p role="status">Loading…</p>
   if (count === 0) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>
   return null
 }
 
 export function More({ resource }: { resource: { hasMore: boolean; more: () => Promise<void>; loading: boolean } }) {
   return resource.hasMore ? (
-    <Button variant="outline" type="button" disabled={resource.loading} onClick={() => void resource.more()}>Muat lagi</Button>
+    <Button variant="outline" type="button" disabled={resource.loading} onClick={() => void resource.more()}>Load more</Button>
   ) : null
 }

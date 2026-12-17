@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react'
+import { DataTable, DialogButton, Metrics, PageHeading, Status } from '@/components/gateway/Surface'
 import { cardClass } from '@/components/ui/card'
-import { Table, TableCell, TableHead } from '@/components/ui/table'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Session } from '@/features/auth/api'
@@ -17,12 +17,12 @@ import {
 const numbers = new Intl.NumberFormat('id-ID')
 const dates = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 const statusLabel: Record<Topup['status'], string> = {
-  creating: 'Sedang dibuat',
-  create_unknown: 'Menunggu konfirmasi',
-  pending: 'Menunggu pembayaran',
-  completed: 'Berhasil',
-  failed: 'Gagal',
-  expired: 'Kedaluwarsa',
+  creating: 'Creating',
+  create_unknown: 'Awaiting confirmation',
+  pending: 'Awaiting payment',
+  completed: 'Completed',
+  failed: 'Failed',
+  expired: 'Expired',
 }
 
 function rupiah(amount: string) {
@@ -108,10 +108,11 @@ export function WalletPanel({ session }: { session: Session }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const dialog = event.currentTarget.closest('dialog')
     if (!view || busy) return
     if (!/^[1-9][0-9]{0,12}$/.test(amount) || BigInt(amount) < BigInt(view.config.minimum_idr) ||
         BigInt(amount) > BigInt(view.config.maximum_idr)) {
-      setError(`Masukkan nominal antara ${rupiah(view.config.minimum_idr)} dan ${rupiah(view.config.maximum_idr)}.`)
+      setError(`Enter an amount from ${rupiah(view.config.minimum_idr)} to ${rupiah(view.config.maximum_idr)}.`)
       return
     }
     await run(async () => {
@@ -124,8 +125,9 @@ export function WalletPanel({ session }: { session: Session }) {
       }
       setAmount('')
       setNotice(order.status === 'create_unknown'
-        ? 'Status pembayaran belum pasti. Cek riwayat sebelum membuat order baru.'
-        : 'Order top up sudah tercatat.')
+        ? 'Payment status is pending confirmation. Check the order history before creating another order.'
+        : 'Top-up order created.')
+      dialog?.close()
       setView(await walletOverview())
     })
   }
@@ -145,113 +147,76 @@ export function WalletPanel({ session }: { session: Session }) {
     })
   }
 
+  const enabled = view && view.config.mode !== 'disabled'
+  const methods = view?.config.mode === 'stub' ? 'Local payment simulation' : 'SumoPod QRIS sandbox'
   return (
-    <section className="space-y-5" aria-labelledby="wallet-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="wallet-heading" className="sr-only">Saldo dan transaksi wallet</h2>
-        <Button variant="outline" disabled={busy} onClick={() => run(async () => setView(await walletOverview()))}>
-          <RefreshCw size={16} aria-hidden="true" />
-          Segarkan saldo dan status
-        </Button>
-      </div>
-      {notice && <p role="status" className="text-sm text-success">{notice}</p>}
+    <>
+      <PageHeading eyebrow="Workspace / Credits" title="Credits & top up" description="Manage prepaid inference credits and review wallet activity." focus
+        action={enabled ? <DialogButton label="Add credits" title="Create a top-up order" onOpen={() => setError('')}>
+          <form className="form-stack" onSubmit={submit}>
+            <p className="text-sm text-muted-foreground">{methods}</p>
+            <label className="auth-field" htmlFor="topup-amount">Amount in IDR
+              <input id="topup-amount" inputMode="numeric" value={amount} required disabled={busy}
+                autoComplete="off" onChange={(event) => setAmount(event.target.value)} aria-describedby="topup-bounds" className="gateway-control" />
+            </label>
+            <p id="topup-bounds" className="text-sm text-muted-foreground">{rupiah(view.config.minimum_idr)}–{rupiah(view.config.maximum_idr)}</p>
+            {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+            <div><Button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create top up'}</Button></div>
+          </form>
+        </DialogButton> : <Button disabled>Add credits</Button>} />
+      <Metrics items={[
+        { label: 'Available', value: view ? microRupiah(view.balance.available_microidr) : '–', detail: 'Wallet' },
+        { label: 'Total balance', value: view ? microRupiah(view.balance.balance_microidr) : '–', detail: 'Wallet' },
+        { label: 'Reserved', value: view ? microRupiah(view.balance.reserved_microidr) : '–', detail: 'Pending inference' },
+      ]} />
+      {notice && <p role="status" className="gateway-notice text-success">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {!view && !error && <p role="status" className="text-sm text-muted-foreground">Memuat wallet…</p>}
+      {!view && !error && <p role="status" className="text-sm text-muted-foreground">Loading wallet…</p>}
 
-      {view && (
-        <>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="balance-overview min-w-0 rounded-xl border p-6">
-              <p className="text-sm text-blue-100">Saldo tersedia</p>
-              <p className="mt-2 wrap-anywhere text-3xl font-semibold tracking-tight tabular-nums">{microRupiah(view.balance.available_microidr)}</p>
-              <p className="mt-3 text-sm text-blue-100">
-                Total {microRupiah(view.balance.balance_microidr)} · Ditahan {microRupiah(view.balance.reserved_microidr)}
-              </p>
-            </div>
-            <div className={cardClass + ' p-5 sm:p-6'}>
-              <h3 className="text-lg font-semibold">Top up</h3>
-              {view.config.mode === 'disabled' ? (
-                <p className="mt-2 text-sm text-muted-foreground">Pembayaran belum diaktifkan.</p>
-              ) : (
-                <form className="mt-3 space-y-3" onSubmit={submit}>
-                  <p className="text-sm text-muted-foreground">
-                    {view.config.mode === 'stub' ? 'Simulasi lokal' : 'QRIS SumoPod Sandbox'}
-                  </p>
-                  <label className="block text-sm font-medium" htmlFor="topup-amount">Nominal rupiah</label>
-                  <input id="topup-amount" inputMode="numeric" value={amount} required disabled={busy}
-                    autoComplete="off" onChange={(event) => setAmount(event.target.value)} aria-describedby="topup-bounds"
-                    className="min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2" />
-                  <p id="topup-bounds" className="text-sm text-muted-foreground">
-                    {rupiah(view.config.minimum_idr)}–{rupiah(view.config.maximum_idr)}
-                  </p>
-                  <Button type="submit" disabled={busy}>Buat top up</Button>
-                </form>
-              )}
-            </div>
-          </div>
+      {view && <>
+        <section className={cardClass + ' form-stack p-4'}>
+          <h2 className="text-lg font-semibold">Choose an amount</h2>
+          {enabled && <div className="credit-presets">
+            {['10000', '25000', '50000', '100000'].filter((preset) => BigInt(preset) >= BigInt(view.config.minimum_idr) && BigInt(preset) <= BigInt(view.config.maximum_idr)).map((preset) => (
+              <Button key={preset} variant={amount === preset ? 'primary' : 'outline'} aria-pressed={amount === preset} disabled={busy} onClick={() => setAmount(preset)}>{rupiah(preset)}</Button>
+            ))}
+          </div>}
+          <p className="text-sm text-muted-foreground">{enabled ? methods : 'Top-up payments are currently unavailable.'}</p>
+        </section>
 
-          <section className={cardClass + ' p-4 sm:p-5'} aria-labelledby="payments-heading">
-            <h3 id="payments-heading" className="text-lg font-semibold">Riwayat top up</h3>
-            {view.topups.data.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Belum ada top up.</p> : (
-              <div className="mt-3 divide-y divide-border">
-                {view.topups.data.map((order) => (
-                  <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="text-sm">
-                      <p className="font-medium">{rupiah(order.amount_idr)} · {statusLabel[order.status]}</p>
-                      <p className="mt-1 text-muted-foreground">{dates.format(new Date(order.created_at))}</p>
-                      <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{order.id}</p>
-                    </div>
-                    {order.status === 'pending' && view.config.mode === 'stub' && (
-                      <Button disabled={busy} onClick={() => run(async () => {
-                        await simulateTopup(order.id, session.csrf_token)
-                        setView(await walletOverview())
-                        setNotice('Pembayaran simulasi selesai.')
-                      })}>Simulasikan pembayaran</Button>
-                    )}
-                    {order.status === 'pending' && view.config.mode === 'sandbox' && order.checkout_url && (
-                      <a className="text-sm font-medium underline underline-offset-4" href={order.checkout_url}
-                        target="_blank" rel="noreferrer">Buka checkout</a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {view.topups.next_cursor && <Button className="mt-3" variant="outline" disabled={busy} onClick={() => more('topups')}>Muat top up lain</Button>}
-          </section>
+        <DataTable title="Recent records" filter columns={[
+          { label: 'Activity' }, { label: 'Date', secondary: true }, { label: 'Amount', secondary: true },
+          { label: 'Balance', secondary: true }, { label: 'Status' },
+        ]} rows={view.transactions.data.map((entry) => ({
+          id: entry.id, search: [entry.kind === 'topup_credit' ? 'Top up' : 'Inference usage', entry.topup_id, entry.usage_id, 'completed'].join(' '),
+          cells: [<span title={entry.topup_id ?? entry.usage_id ?? undefined}>{entry.kind === 'topup_credit' ? 'Top up' : 'Inference usage'}</span>,
+            dates.format(new Date(entry.created_at)), microRupiah(entry.delta_microidr), microRupiah(entry.balance_after_microidr), <Status>Completed</Status>],
+        }))} />
+        {view.transactions.next_cursor && <div><Button variant="outline" disabled={busy} onClick={() => more('transactions')}>Load more transactions</Button></div>}
 
-          <section className={cardClass + ' p-4 sm:p-5'} aria-labelledby="ledger-heading">
-            <h3 id="ledger-heading" className="text-lg font-semibold">Transaksi saldo</h3>
-            {view.transactions.data.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Belum ada transaksi saldo.</p> : (
-              <div className="mt-3">
-                <Table aria-labelledby="ledger-heading">
-                  <thead>
-                    <tr>
-                      <TableHead>Transaksi</TableHead>
-                      <TableHead>Waktu</TableHead>
-                      <TableHead className="text-right">Perubahan</TableHead>
-                      <TableHead className="text-right">Saldo</TableHead>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {view.transactions.data.map((entry) => (
-                      <tr key={entry.id}>
-                        <TableCell className="whitespace-nowrap">
-                          <p className="font-medium">{entry.kind === 'topup_credit' ? 'Top up' : 'Pemakaian AI'}</p>
-                          {(entry.topup_id || entry.usage_id) && <p className="mt-1 font-mono text-xs text-muted-foreground">{entry.topup_id ?? entry.usage_id}</p>}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">{dates.format(new Date(entry.created_at))}</TableCell>
-                        <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{BigInt(entry.delta_microidr) > 0n ? '+' : ''}{microRupiah(entry.delta_microidr)}</TableCell>
-                        <TableCell className="text-right whitespace-nowrap tabular-nums">{microRupiah(entry.balance_after_microidr)}</TableCell>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-            )}
-            {view.transactions.next_cursor && <Button className="mt-3" variant="outline" disabled={busy} onClick={() => more('transactions')}>Muat transaksi lain</Button>}
-          </section>
-        </>
-      )}
-    </section>
+        <details className="gateway-panel overview-details" open={view.topups.data.some((order) => ['pending', 'creating', 'create_unknown'].includes(order.status)) || undefined}>
+          <summary>Top-up orders</summary>
+          <DataTable title="Top-up orders" compact columns={[
+            { label: 'Amount' }, { label: 'Date', secondary: true }, { label: 'Status' }, { label: 'Actions' },
+          ]} rows={view.topups.data.map((order) => ({
+            id: order.id, cells: [<span title={order.id}>{rupiah(order.amount_idr)}</span>, dates.format(new Date(order.created_at)),
+              <Status tone={order.status === 'completed' ? 'success' : order.status === 'failed' ? 'error' : 'warning'}>{statusLabel[order.status]}</Status>,
+              order.status === 'pending' && view.config.mode === 'stub'
+                ? <Button disabled={busy} onClick={() => run(async () => {
+                  await simulateTopup(order.id, session.csrf_token)
+                  setView(await walletOverview())
+                  setNotice('Simulated payment completed.')
+                })}>Simulate payment</Button>
+                : order.status === 'pending' && view.config.mode === 'sandbox' && order.checkout_url
+                  ? <a className="text-sm font-medium underline underline-offset-4" href={order.checkout_url} target="_blank" rel="noreferrer">Open checkout</a>
+                  : '–'],
+          }))} />
+          {view.topups.next_cursor && <Button variant="outline" disabled={busy} onClick={() => more('topups')}>Load more orders</Button>}
+        </details>
+      </>}
+      <div><Button variant="outline" disabled={busy} onClick={() => run(async () => setView(await walletOverview()))}>
+        <RefreshCw size={16} aria-hidden="true" /> Refresh balance and status
+      </Button></div>
+    </>
   )
 }

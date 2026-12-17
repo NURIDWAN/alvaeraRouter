@@ -1,157 +1,124 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowUpRight, Boxes, KeyRound, LayoutDashboard, ListChecks, LogOut, Menu, Settings2, Wallet, X } from 'lucide-react'
+import { Activity, Boxes, Building2, ChartNoAxesColumn, KeyRound, LayoutDashboard, ListChecks, LogOut, Menu, ReceiptText, Route, Server, Settings, Users, Wallet, X, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { href } from '@/lib/routes'
 import { Attribution, Brand, ThemeButton, type Theme } from './SiteChrome'
 
-const customerPages = {
-  overview: { title: 'Ringkasan', icon: LayoutDashboard },
-  wallet: { title: 'Wallet', icon: Wallet },
-  ai: { title: 'Akses AI', icon: KeyRound },
-  containers: { title: 'Container', icon: Boxes },
-  roadmap: { title: 'Roadmap', icon: ListChecks },
-} as const
+const customerPages = [
+  { id: 'overview', path: '/workspace', title: 'Overview', icon: LayoutDashboard },
+  { id: 'ai', path: '/workspace/keys', title: 'API keys', icon: KeyRound },
+  { id: 'usage', path: '/workspace/usage', title: 'Token usage', icon: ChartNoAxesColumn },
+  { id: 'activity', path: '/workspace/activity', title: 'Request logs', icon: Activity },
+  { id: 'wallet', path: '/workspace/credits', title: 'Credits', icon: Wallet },
+  { id: 'billing', path: '/workspace/billing', title: 'Billing', icon: ReceiptText },
+  { id: 'settings', path: '/workspace/settings', title: 'Settings', icon: Settings },
+  { id: 'containers', path: '/workspace/containers', title: 'Containers', icon: Boxes },
+  { id: 'roadmap', path: '/workspace/roadmap', title: 'Roadmap', icon: ListChecks },
+] as const
 
-const adminPages = { catalog: { title: 'Katalog AI', icon: Settings2 } } as const
-const pages = { ...customerPages, ...adminPages }
-export type CustomerPage = keyof typeof customerPages
+const adminPages = [
+  { id: 'overview', path: '/admin', title: 'Platform overview', mobileTitle: 'Overview', icon: LayoutDashboard },
+  { id: 'users', path: '/admin/users', title: 'Users', icon: Users },
+  { id: 'models', path: '/admin/models', title: 'Models', icon: Layers },
+  { id: 'providers', path: '/admin/providers', title: 'Providers', icon: Building2 },
+  { id: 'routing', path: '/admin/routing', title: 'Routing', icon: Route },
+  { id: 'servers', path: '/admin/servers', title: 'Servers', icon: Server },
+  { id: 'containers', path: '/admin/containers', title: 'Containers', icon: Boxes },
+  { id: 'transactions', path: '/admin/transactions', title: 'Transactions', icon: ReceiptText },
+  { id: 'monitoring', path: '/admin/monitoring', title: 'Monitoring', icon: Activity },
+  { id: 'settings', path: '/admin/settings', title: 'Settings', icon: Settings },
+] as const
 
-type DashboardLayoutProps = {
-  page: keyof typeof pages
-  onNavigate: (page: CustomerPage) => void
-  account: string
-  admin: boolean
-  signingOut: boolean
-  onSignOut: () => void
-  theme: Theme
-  onToggleTheme: () => void
-  children: ReactNode
+export type CustomerPage = typeof customerPages[number]['id']
+export function customerPath(page: CustomerPage) {
+  return customerPages.find((item) => item.id === page)?.path ?? '/workspace'
 }
 
-// Adapts the upstream FullLayout's sidebar, header, content inset, and footer.
-export function DashboardLayout({
-  page, onNavigate, account, admin, signingOut, onSignOut, theme, onToggleTheme, children,
-}: DashboardLayoutProps) {
-  const menu = useRef<HTMLDialogElement>(null)
-  const menuTrigger = useRef<HTMLButtonElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const navigateFromMenu = useRef(false)
-  const previousPage = useRef(page)
-  const sections = admin ? ['catalog'] as const : Object.keys(customerPages) as CustomerPage[]
+export function DashboardLayout({ path, account, admin, signingOut, onSignOut, theme, onToggleTheme, children }: {
+  path: string; account: string; admin: boolean; signingOut: boolean; onSignOut: () => void
+  theme: Theme; onToggleTheme: () => void; children: ReactNode
+}) {
+  const drawer = useRef<HTMLDialogElement>(null)
+  const accountMenu = useRef<HTMLDetailsElement>(null)
+  const previousPath = useRef(path)
+  const items = admin ? adminPages : customerPages
+  const mobile = admin ? ['overview', 'users', 'models', 'transactions'] : ['overview', 'ai', 'usage', 'settings']
+  const initials = account.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]?.toUpperCase()).join('')
 
   useEffect(() => {
-    if (previousPage.current !== page && !menu.current?.open) heading.current?.focus()
-    previousPage.current = page
-  }, [page])
+    if (previousPath.current !== path) {
+      drawer.current?.close()
+      const title = document.getElementById('page-title')
+      const destination = title ?? document.getElementById('main-content')
+      destination?.focus()
+    }
+    previousPath.current = path
+  }, [path])
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 64rem)')
-    const closeOnDesktop = () => {
-      if (desktop.matches) menu.current?.close()
-    }
-    desktop.addEventListener('change', closeOnDesktop)
-    return () => desktop.removeEventListener('change', closeOnDesktop)
+    const close = () => { if (desktop.matches) drawer.current?.close() }
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
   }, [])
 
-  function navigation(mobile: boolean) {
-    return (
-      <nav className="grid gap-1.5" aria-label="Navigasi utama">
-        {sections.map((id) => {
-          const { title, icon: Icon } = pages[id]
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-current={page === id ? 'page' : undefined}
-              onClick={() => {
-                if (id !== 'catalog') onNavigate(id)
-                if (mobile) {
-                  navigateFromMenu.current = true
-                  menu.current?.close()
-                }
-              }}
-              className={cn(
-                'flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition-colors',
-                id === 'roadmap' && 'mt-3',
-                page === id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )}
-            >
-              <Icon size={18} aria-hidden="true" />
-              {title}
-              {id === 'roadmap' && <ArrowUpRight className="ml-auto" size={15} aria-hidden="true" />}
-            </button>
-          )
-        })}
-      </nav>
-    )
+  useEffect(() => {
+    function closeMenu(event: PointerEvent) {
+      if (event.target instanceof Node && !accountMenu.current?.contains(event.target) && accountMenu.current) accountMenu.current.open = false
+    }
+    document.addEventListener('pointerdown', closeMenu)
+    return () => document.removeEventListener('pointerdown', closeMenu)
+  }, [])
+
+  function navigation(compact = false) {
+    return <nav className={compact ? 'workspace-bottom' : 'workspace-nav'} aria-label={compact ? 'Quick navigation' : 'Workspace navigation'}>
+      {items.filter((item) => !compact || mobile.includes(item.id)).map((item) => {
+        const active = path === item.path || item.id === 'activity' && path === '/workspace/request-states'
+        const title = compact && 'mobileTitle' in item ? item.mobileTitle : item.title
+        return <a key={item.path} href={href(item.path)} aria-current={active ? 'page' : undefined} onClick={() => drawer.current?.close()}>
+          <item.icon size={18} aria-hidden /><span>{title}</span>
+        </a>
+      })}
+    </nav>
   }
 
-  return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[14.75rem_minmax(0,1fr)]">
-      <a href="#main-content" onClick={() => heading.current?.focus()} className="sr-only z-20 rounded-md bg-card px-4 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
-        Lompat ke konten
-      </a>
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-7 overflow-y-auto border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
-        <div className="px-2"><Brand /></div>
-        {navigation(false)}
-        <div className="mt-auto border-t border-border px-2 pt-4"><Attribution /></div>
-      </aside>
-      <dialog
-        ref={menu}
-        aria-label="Menu dashboard"
-        onClose={() => {
-          if (navigateFromMenu.current || !menuTrigger.current?.getClientRects().length) {
-            heading.current?.focus()
-          } else {
-            menuTrigger.current.focus()
-          }
-          navigateFromMenu.current = false
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) menu.current?.close()
-        }}
-        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-foreground backdrop:bg-black/55"
-      >
-        <div className="h-full w-64 max-w-[85vw] space-y-8 overflow-y-auto border-r border-border bg-sidebar p-4">
-          <div className="flex items-center justify-between gap-2">
-            <Brand />
-            <Button variant="ghost" size="icon" aria-label="Tutup menu" onClick={() => menu.current?.close()}>
-              <X size={18} aria-hidden="true" />
-            </Button>
-          </div>
-          {navigation(true)}
+  return <div className="workspace-shell">
+    <a className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-30 gateway-button" href="#main-content" onClick={(event) => {
+      event.preventDefault()
+      document.getElementById('main-content')?.focus()
+    }}>Skip to content</a>
+    <header className="gateway-header workspace-header">
+      <Button variant="ghost" size="icon" className="workspace-menu-button" aria-label="Open workspace menu" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}><Menu size={20} /></Button>
+      <Brand />
+      <a className="workspace-health mono-label" href={href('/status')}>● System status</a>
+      <details className="account-menu" ref={accountMenu} onKeyDown={(event) => {
+        if (event.key === 'Escape' && accountMenu.current) {
+          accountMenu.current.open = false
+          accountMenu.current.querySelector('summary')?.focus()
+        }
+      }}>
+        <summary aria-label={`Account menu for ${account}`}>{initials || '–'}</summary>
+        <div className="account-popover">
+          <p>{account}</p>
+          <ThemeButton theme={theme} onToggle={onToggleTheme} />
+          <Button variant="ghost" disabled={signingOut} onClick={onSignOut}><LogOut size={16} aria-hidden />{signingOut ? 'Signing out…' : 'Sign out'}</Button>
         </div>
-      </dialog>
-
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-10 flex min-h-16 items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
-          <Button ref={menuTrigger} variant="outline" size="icon" className="lg:hidden" aria-label="Buka menu"
-            aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
-            <Menu size={18} aria-hidden="true" />
-          </Button>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden="true" className="hidden size-8 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground sm:grid">
-              {Array.from(account.trim())[0]?.toLocaleUpperCase('id-ID')}
-            </span>
-            <p className="truncate text-sm font-medium">{account}</p>
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <ThemeButton theme={theme} onToggle={onToggleTheme} />
-            <Button variant="outline" disabled={signingOut} onClick={onSignOut}>
-              <LogOut size={16} aria-hidden="true" />
-              {signingOut ? 'Sedang keluar…' : 'Keluar'}
-            </Button>
-          </div>
-        </header>
-
-        <main id="main-content" className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <h1 ref={heading} tabIndex={-1} className="mb-6 text-3xl font-semibold tracking-tight sm:text-4xl">
-            {pages[page].title}
-          </h1>
-          {children}
-        </main>
-        <div className="mx-auto w-full max-w-7xl px-4 pb-6 sm:px-6 lg:hidden"><Attribution /></div>
+      </details>
+    </header>
+    <aside className="workspace-sidebar">
+      <div><p className="eyebrow">{admin ? 'Platform admin' : 'Atlas Studio'}</p><h2>{admin ? 'Administration' : 'Workspace'}</h2></div>
+      {navigation()}
+      <div className="sidebar-footer"><span className="mono-label">{admin ? 'Admin' : 'Workspace'}</span><Attribution /></div>
+    </aside>
+    <dialog className="gateway-drawer" ref={drawer} aria-label="Workspace menu" onClick={(event) => {
+      if (event.target === event.currentTarget) drawer.current?.close()
+    }}>
+      <div>
+        <div className="section-heading"><Brand /><Button variant="ghost" size="icon" aria-label="Close menu" onClick={() => drawer.current?.close()}><X size={20} /></Button></div>
+        {navigation()}
       </div>
-    </div>
-  )
+    </dialog>
+    <main id="main-content" tabIndex={-1} className="workspace-content">{children}</main>
+    {navigation(true)}
+  </div>
 }

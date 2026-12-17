@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { ProviderList } from '@/components/gateway/ProviderList'
+import { DataTable, DialogButton, Metrics, PageHeading, Status } from '@/components/gateway/Surface'
 import { Button } from '@/components/ui/button'
 import { apiErrorMessage, request } from '@/lib/api'
 import { dateTime, fieldClass, idr, ListingStatus, More, sectionClass, usePaged, writeOptions } from './shared'
@@ -57,7 +59,7 @@ function Pricing({ model, csrf, refresh }: { model: Model; csrf: string; refresh
   )
 }
 
-export function Admin({ csrf }: { csrf: string }) {
+export function Admin({ csrf, view }: { csrf: string; view: 'models' | 'providers' }) {
   const providers = usePaged<Provider>('/admin/providers')
   const models = usePaged<Model>('/admin/models')
   const [selection, select] = useState('')
@@ -70,7 +72,8 @@ export function Admin({ csrf }: { csrf: string }) {
     setError('')
     try {
       await request(path, writeOptions(csrf, method, body))
-      target?.reset()
+      if (method === 'POST') target?.reset()
+      target?.closest('dialog')?.close()
       refresh()
     } catch (cause) {
       setError(apiErrorMessage(cause))
@@ -80,33 +83,44 @@ export function Admin({ csrf }: { csrf: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      <section className={sectionClass}>
-        <h2 className="text-lg font-semibold">Provider AI</h2>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+    <div className="admin-catalog">
+      {view === 'providers' && <>
+        <PageHeading eyebrow="Admin / Providers" title="AI provider management" description="Manage provider connections and operational status." focus action={
+        <DialogButton label="Add provider" onOpen={() => setError('')}><form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
           const fields = form(event)
           void save('/admin/providers', 'POST', { name: fields.get('name'), adapter: 'sumopod_ai', enabled: true }, providers.refresh, event.currentTarget)
         }}>
           <label className="min-w-48 flex-1 text-sm">Nama provider<input className={fieldClass} name="name" maxLength={100} required /></label>
-          <Button type="submit" disabled={busy}>Tambah provider</Button>
-        </form>
+          {error && <p className="text-destructive" role="alert">{error}</p>}
+          <Button type="submit" disabled={busy}>Add provider</Button>
+        </form></DialogButton>} />
+        <Metrics items={[
+          { label: 'Connected', value: providers.data?.length ?? '–', detail: 'Loaded providers' },
+          { label: 'Enabled', value: providers.data?.filter((provider) => provider.enabled).length ?? '–', detail: 'Accepting routes' },
+          { label: 'Disabled', value: providers.data?.filter((provider) => !provider.enabled).length ?? '–', detail: 'Excluded from routing' },
+        ]} />
+        {!!providers.data?.length && <ProviderList title="Provider status" providers={providers.data.slice(0, 3).map((provider) => ({
+          name: provider.name, status: provider.enabled ? 'Enabled' : 'Disabled', tone: provider.enabled ? 'success' : 'neutral',
+        }))} />}
         <ListingStatus error={providers.error} count={providers.data?.length} empty="Belum ada provider." />
-        {providers.data?.map((provider) => (
-          <form key={provider.id} className="flex flex-wrap items-end gap-3 border-t border-border pt-3" onSubmit={(event) => {
+        <DataTable title="Recent records" filter columns={[{ label: 'Provider' }, { label: 'Status' }, { label: 'Actions' }]} rows={(providers.data ?? []).map((provider) => ({
+          id: provider.id, search: provider.name + (provider.enabled ? ' Enabled' : ' Disabled'), cells: [provider.name,
+            <Status tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'Enabled' : 'Disabled'}</Status>,
+            <DialogButton label={`Edit ${provider.name}`} iconOnly onOpen={() => setError('')}><form className="form-stack" onSubmit={(event) => {
             const fields = form(event)
-            void save(`/admin/providers/${provider.id}`, 'PATCH', { name: fields.get('name'), enabled: fields.get('enabled') === 'on' }, providers.refresh)
+            void save(`/admin/providers/${provider.id}`, 'PATCH', { name: fields.get('name'), enabled: fields.get('enabled') === 'on' }, providers.refresh, event.currentTarget)
           }}>
             <label className="min-w-48 flex-1 text-sm">Nama<input className={fieldClass} name="name" defaultValue={provider.name} maxLength={100} required /></label>
             <label className="flex items-center gap-2 text-sm"><input name="enabled" type="checkbox" defaultChecked={provider.enabled} /> Aktif</label>
-            <Button type="submit" disabled={busy}>Simpan provider</Button>
-          </form>
-        ))}
+            {error && <p className="text-destructive" role="alert">{error}</p>}
+            <Button type="submit" disabled={busy}>Save provider</Button>
+          </form></DialogButton>],
+        }))} />
         <More resource={providers} />
-      </section>
-      <section className={sectionClass}>
-        <h2 className="text-lg font-semibold">Model AI</h2>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      </>}
+      {view === 'models' && <>
+        <PageHeading eyebrow="Admin / Models" title="AI model management" description="Publish, retire, and update model catalog entries." focus action={
+        <DialogButton label="Add model" onOpen={() => setError('')}><form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
           const fields = form(event)
           void save('/admin/models', 'POST', { provider_id: fields.get('provider'), alias: fields.get('alias'), upstream_model: fields.get('upstream') }, models.refresh, event.currentTarget)
         }}>
@@ -116,16 +130,27 @@ export function Admin({ csrf }: { csrf: string }) {
           </select></div>
           <label className="min-w-36 flex-1 text-sm">Alias<input className={fieldClass} name="alias" pattern="[a-zA-Z0-9._\u002D]+" maxLength={128} required /></label>
           <label className="min-w-36 flex-1 text-sm">Model upstream<input className={fieldClass} name="upstream" placeholder="demo-text untuk simulasi" maxLength={128} required /></label>
-          <Button type="submit" disabled={busy || !providers.data?.length}>Tambah model</Button>
-        </form>
+          {error && <p className="text-destructive" role="alert">{error}</p>}
+          {providers.error && <p className="text-destructive" role="alert">{providers.error}</p>}
+          <More resource={providers} />
+          <Button type="submit" disabled={busy || !providers.data?.length}>Add model</Button>
+        </form></DialogButton>} />
+        <Metrics items={[
+          { label: 'Published', value: models.data?.filter((model) => model.enabled).length ?? '–', detail: 'Loaded models' },
+          { label: 'Inactive', value: models.data?.filter((model) => !model.enabled).length ?? '–', detail: 'Loaded models' },
+          { label: 'Certified', value: models.data?.filter((model) => model.certification_ref).length ?? '–', detail: 'Loaded models' },
+        ]} />
         <ListingStatus error={models.error} count={models.data?.length} empty="Belum ada model." />
-        {models.data?.map((model) => (
-          <div key={model.id} className="space-y-2 border-t border-border pt-3">
-            <p className="text-sm font-medium">{model.alias} · {model.enabled ? 'Aktif' : 'Nonaktif'}{model.certification_ref && ` · ${model.certification_ref}`}</p>
-            <div className="flex flex-wrap items-end gap-2">
+        <DataTable title="Recent records" filter columns={[{ label: 'Model' }, { label: 'Provider', secondary: true }, { label: 'Status' }, { label: 'Actions' }]} rows={(models.data ?? []).map((model) => ({
+          id: model.id, search: model.alias + (model.enabled ? ' Published' : ' Inactive'), cells: [model.alias,
+            providers.data?.find((provider) => provider.id === model.provider_id)?.name ?? '–',
+            <Status tone={model.enabled ? 'success' : 'warning'}>{model.enabled ? 'Published' : 'Inactive'}</Status>,
+            <DialogButton label={`Manage ${model.alias}`} title={model.alias} iconOnly onOpen={() => setError('')}><div className="form-stack">
+              {model.certification_ref && <p className="mono-label">{model.certification_ref}</p>}
+              {error && <p className="text-destructive" role="alert">{error}</p>}
               <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
                 const fields = form(event)
-                void save(`/admin/models/${model.id}`, 'PATCH', { provider_id: fields.get('provider'), upstream_model: fields.get('upstream') }, models.refresh)
+                void save(`/admin/models/${model.id}`, 'PATCH', { provider_id: fields.get('provider'), upstream_model: fields.get('upstream') }, models.refresh, event.currentTarget)
               }}>
                 <label className="text-sm">Provider<select className={fieldClass} name="provider" disabled={model.enabled} defaultValue={model.provider_id}>
                   {!providers.data?.some((provider) => provider.id === model.provider_id) && <option value={model.provider_id}>{model.provider_id}</option>}
@@ -137,13 +162,12 @@ export function Admin({ csrf }: { csrf: string }) {
               <Button variant="outline" type="button" disabled={busy || (!model.enabled && !model.active_price_id)} onClick={() => void save(`/admin/models/${model.id}`, 'PATCH', { enabled: !model.enabled }, models.refresh)}>
                 {model.enabled ? 'Nonaktifkan' : 'Aktifkan'}
               </Button>
-              <Button variant="outline" type="button" aria-pressed={selection === model.id} onClick={() => select(model.id)}>Kelola harga</Button>
-            </div>
-          </div>
-        ))}
+              <Button variant="outline" type="button" aria-expanded={selection === model.id} onClick={() => select(selection === model.id ? '' : model.id)}>Manage prices</Button>
+              {selected?.id === model.id && <Pricing key={selected.id} model={selected} csrf={csrf} refresh={models.refresh} />}
+            </div></DialogButton>],
+        }))} />
         <More resource={models} />
-      </section>
-      {selected && <Pricing key={selected.id} model={selected} csrf={csrf} refresh={models.refresh} />}
+      </>}
     </div>
   )
 }
