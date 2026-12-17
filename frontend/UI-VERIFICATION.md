@@ -2,7 +2,7 @@
 
 The implementation uses the existing React, Vite, Tailwind CSS, and Lucide stack. The PNGs in `export/` supply the layout and artwork references. The site renders HTML, CSS, and React components. Provider logos are individual image assets. Plus Jakarta Sans and JetBrains Mono are self-hosted with their OFL notices. [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus%2BJakarta%2BSans) · [JetBrains Mono](https://fonts.google.com/specimen/JetBrains%2BMono) · [LobeHub logo assets](https://github.com/lobehub/lobe-icons)
 
-The URLs below include a hash so a bookmarked route works with both the Vite server and the existing Go server's single HTML entry point. The Vercel configuration forwards the existing gateway and readiness paths used by the Playground and System status. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+The URLs below include a hash so a bookmarked route works with both the Vite server and the existing Go server's single HTML entry point. A production build with `VITE_DIRECT_API=true` calls `https://api.alvaerarouter.biz.id` for the dashboard, Playground, and System status. The default Vercel build uses relative paths and rewrites. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
 
 ## Screen inventory
 

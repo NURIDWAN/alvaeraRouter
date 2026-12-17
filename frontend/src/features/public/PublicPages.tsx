@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { CodeBlock, DataTable, DialogButton, LinkButton, PageHeading, Status } from '@/components/gateway/Surface'
 import { PublicFooter, PublicHeader } from '@/components/layout/SiteChrome'
+import { apiURL } from '@/lib/api-origin'
 import { href, navigate } from '@/lib/routes'
 import { ProviderLogo } from '@/components/gateway/ProviderLogo'
 import { ModelCard } from './ModelCard'
@@ -134,7 +135,7 @@ const supplemental: Record<string, { title: string; body: string }> = {
 }
 
 function Docs({ topic }: { topic: string }) {
-  const base = window.location.origin + '/v1'
+  const base = new URL(apiURL('/v1'), window.location.origin).href
   const curl = [
     `curl ${base}/chat/completions`,
     '  -H "Authorization: Bearer ${ALVAERA_API_KEY}"',
@@ -200,7 +201,7 @@ function Playground({ initialModel }: { initialModel: string }) {
     pending.current = attempt
     try {
       const started = performance.now()
-      const result = await fetch('/v1/chat/completions', {
+      const result = await fetch(apiURL('/v1/chat/completions'), {
         method: 'POST', signal: AbortSignal.timeout(45_000), cache: 'no-store', redirect: 'error', credentials: 'omit',
         headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json', 'Idempotency-Key': attempt.id },
         body,
@@ -259,7 +260,7 @@ function SystemStatus() {
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    void fetch('/readyz', { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
+    void fetch(apiURL('/readyz'), { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
       .then((result) => { if (!controller.signal.aborted) setHealth(result.ok && result.headers.get('Content-Type')?.includes('application/json') ? 'Operational' : 'Unavailable') })
       .catch(() => { if (!controller.signal.aborted) setHealth('Unavailable') })
     return () => controller.abort()

@@ -92,7 +92,7 @@ func (s Service) Create(ctx context.Context, owner, key string, amount int64) (T
 	}
 
 	// Order sudah tercatat sebelum call eksternal. Simpan hasil walau browser putus.
-	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatewayCreateTimeout)
 	checkout, gatewayErr := s.Gateway.Create(callCtx, order)
 	cancel()
 

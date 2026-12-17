@@ -60,7 +60,7 @@ Uji payment dengan PostgreSQL memerlukan `PAYMENT_TEST_DATABASE_URL` yang menunj
 ## Deploy
 
 - **Railway** memakai [`Dockerfile`](Dockerfile) dari root. [`railway.toml`](railway.toml) menjalankan migrasi sebelum startup dan memakai `/readyz` sebagai healthcheck. [Panduan Railway](TASKS.md#uji-deploy-di-railway)
-- **Vercel** memakai root `frontend`. [`frontend/vercel.json`](frontend/vercel.json) meneruskan `/api/v1/*` ke Railway. Set `AUTH_ORIGIN` di Railway ke origin HTTPS Vercel yang dipakai browser, tanpa garis miring penutup. [Panduan Vercel](TASKS.md#frontend-di-vercel)
+- **Vercel** memakai root `frontend`. Set `VITE_DIRECT_API=true` setelah backend siap melayani request browser langsung ke `https://api.alvaerarouter.biz.id`. [Panduan Vercel](TASKS.md#frontend-di-vercel)
 
 ## Dokumentasi
 

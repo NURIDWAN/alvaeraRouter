@@ -128,6 +128,10 @@ export function WalletPanel({ session }: { session: Session }) {
         ? 'Payment status is pending confirmation. Check the order history before creating another order.'
         : 'Top-up order created.')
       dialog?.close()
+      if (view.config.mode === 'sandbox' && order.status === 'pending' && order.checkout_url) {
+        window.location.assign(order.checkout_url)
+        return
+      }
       setView(await walletOverview())
     })
   }

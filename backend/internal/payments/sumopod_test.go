@@ -79,6 +79,34 @@ func TestSandboxCreateUsesPublishedRequestContract(t *testing.T) {
 	}
 }
 
+func TestSandboxCreateAcceptsDelayedCheckout(t *testing.T) {
+	t.Parallel()
+	const checkout = "https://sumo.sandbox.pymnt.global/checkout/synthetic"
+	gateway, err := NewSumoPod(SandboxConfig{
+		APIKey: "test-key", SigningSecret: "whsec_plJ3nmyCDGBKInavdOK15jsl",
+		CheckoutOrigin: "https://sumo.sandbox.pymnt.global", CreateEnvelope: ".",
+		CreatePaymentID: "payment_id", WebhookEventField: "event_type", WebhookEnvelope: "data",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway.client.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		timer := time.NewTimer(4100 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-timer.C:
+			return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(
+				`{"payment_id":"pay_synthetic","payment_link_url":"` + checkout + `"}`))}, nil
+		}
+	})
+	got, err := gateway.Create(t.Context(), Topup{ID: "order", AmountIDR: 10000})
+	if err != nil || got.URL == nil || *got.URL != checkout || got.PaymentID == nil || *got.PaymentID != "pay_synthetic" {
+		t.Fatalf("delayed checkout rejected: %+v %v", got, err)
+	}
+}
+
 func TestPaymentTransitions(t *testing.T) {
 	for _, test := range []struct{ start, target, outcome string }{
 		{Creating, Completed, "applied"},

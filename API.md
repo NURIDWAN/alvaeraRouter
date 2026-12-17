@@ -2,6 +2,8 @@
 
 Status **rancangan MVP**. Path relatif di bawah milik aplikasi ini, kecuali URL lengkap yang ditandai sebagai upstream. Dashboard dan admin berada di `/api/v1`. Gateway SDK memakai `/v1`. Semua auth key dan sesi membutuhkan HTTPS di luar dev lokal.
 
+Host API produksi adalah `https://api.alvaerarouter.biz.id`. Browser pada origin yang dikonfigurasi lewat `AUTH_ORIGIN` dapat mengirim cookie sesi ke `/api/v1` dan membaca respons. Request mutasi tetap mengikuti kontrak Origin dan CSRF di bawah.
+
 ## Format dashboard
 
 Sukses memakai `{"data":{...}}` atau `{"data":[...],"next_cursor":null}` untuk daftar yang dipaginasi. Timestamp ISO 8601 UTC. Field uang `*_idr` (misalnya `amount_idr`) dan `*_microidr` adalah string integer desimal. Token count adalah integer JSON. Path ID internal berupa UUID. Semua request JSON menggunakan `application/json` dengan skema eksplisit dan menolak field asing. Batas ukuran dan rate ada di [SECURITY.md](SECURITY.md).

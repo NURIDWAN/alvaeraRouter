@@ -58,7 +58,7 @@ export async function createTopup(amount: string, key: string, csrf: string) {
       'X-CSRF-Token': csrf,
     },
     body: JSON.stringify({ amount_idr: amount }),
-  })
+  }, 22_000)
   return response.data
 }
 

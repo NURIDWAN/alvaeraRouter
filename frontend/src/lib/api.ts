@@ -1,3 +1,5 @@
+import { apiURL } from './api-origin'
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -7,12 +9,12 @@ export class ApiError extends Error {
   }
 }
 
-async function send(path: string, init?: RequestInit) {
-  const timeout = AbortSignal.timeout(12_000)
-  // Path relatif menjaga cookie dan token CSRF tetap pada origin aplikasi.
-  const response = await fetch(`/api/v1${path}`, {
+async function send(path: string, init?: RequestInit, timeoutMs = 12_000) {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const response = await fetch(apiURL(`/api/v1${path}`), {
     ...init,
-    credentials: 'same-origin',
+    credentials: 'include',
+    redirect: 'error',
     cache: 'no-store',
     signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   })
@@ -23,8 +25,8 @@ async function send(path: string, init?: RequestInit) {
   return response
 }
 
-export async function request<T>(path: string, init?: RequestInit) {
-  const payload = await (await send(path, init)).json() as { data: T; next_cursor?: string | null }
+export async function request<T>(path: string, init?: RequestInit, timeoutMs?: number) {
+  const payload = await (await send(path, init, timeoutMs)).json() as { data: T; next_cursor?: string | null }
   if (!payload || typeof payload !== 'object' || !('data' in payload)) throw new Error('Respons server tidak valid.')
   return payload
 }

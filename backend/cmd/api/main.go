@@ -104,7 +104,7 @@ func run(migrate, admin, check bool, review string) error {
 	}
 
 	router := gin.New()
-	router.Use(gin.Recovery(), httpapi.SecurityHeaders)
+	router.Use(gin.Recovery(), httpapi.SecurityHeaders, httpapi.BrowserCORS(origin))
 	proxies, err := trustedProxies()
 	if err != nil {
 		return err
@@ -187,7 +187,7 @@ func run(migrate, admin, check bool, review string) error {
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		WriteTimeout:      20 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

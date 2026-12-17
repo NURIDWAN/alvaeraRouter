@@ -169,9 +169,9 @@ Untuk domain kustom, isi `AUTH_ORIGIN` dengan URL HTTPS yang dipakai browser tan
 
 ## Frontend di Vercel
 
-1. Impor `NURIDWAN/alvaeraRouter` di Vercel. Pilih root directory `frontend` dan branch yang memuat `frontend/vercel.json`. Gunakan domain production yang stabil untuk uji login. [Deployment Git di Vercel](https://vercel.com/docs/git)
-2. Di Railway, buka Variables pada service aplikasi. Isi `AUTH_ORIGIN` dengan origin HTTPS Vercel yang persis dipakai pengguna, misalnya `https://contoh.vercel.app`. Hilangkan garis miring penutup, lalu deploy perubahan Railway. Backend menerima satu origin browser. Sesi dari domain Railway perlu dibuat ulang melalui login di domain Vercel.
-3. Buka domain Vercel dan coba daftar, login, refresh sesi, lihat saldo wallet, lalu logout. Request `/api/v1/*` diteruskan ke domain Railway yang tertulis di `frontend/vercel.json`. Saat domain backend berubah, perbarui tujuan rewrite dan deploy ulang frontend. Simpan kredensial PostgreSQL, Redis, dan `AUTH_CSRF_KEY` di Railway. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+1. Impor `NURIDWAN/alvaeraRouter` di Vercel. Pilih root directory `frontend` dan branch yang memuat `frontend/vercel.mjs`. Gunakan `https://www.alvaerarouter.biz.id` sebagai domain produksi kanonis. [Deployment Git di Vercel](https://vercel.com/docs/git)
+2. Pada service Go produksi di balik `https://api.alvaerarouter.biz.id`, set `AUTH_ORIGIN=https://www.alvaerarouter.biz.id` dan deploy backend. Pastikan `GET /readyz` membalas HTTP 200 dan preflight `OPTIONS /api/v1/auth/login` dari domain kanonis membalas HTTP 204 dengan origin dan kredensial CORS yang sesuai.
+3. Set `VITE_DIRECT_API=true` pada Vercel Production, lalu deploy frontend dan verifikasi request browser ke host API, daftar, login, refresh sesi, lihat saldo wallet, dan logout. Pengguna perlu login ulang agar browser menyimpan cookie pada host API. Secara default frontend memakai URL relatif, dan `API_PROXY_TARGET` dapat mengarahkan rewrite di `frontend/vercel.mjs`. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
 
 ## Mencoba wallet dan payment
 
@@ -205,7 +205,7 @@ SUMOPOD_WEBHOOK_ENVELOPE=data
 SUMOPOD_WEBHOOK_IMPLICIT_IDR=true
 ```
 
-Untuk order ambigu, cari ID top up sebagai order ID di dashboard sandbox. Gunakan resend dari dashboard bila delivery webhook gagal. Investigasi event dengan `outcome='needs_review'` melalui metadata `payment_events`. Jika nominal, status, currency, atau ID tidak cocok, kredit tertahan. Jalur ini belum menyediakan override saldo melalui API.
+Untuk order ambigu, cari ID top up sebagai order ID di dashboard sandbox. Cari juga `sumopod create failed` dengan ID tersebut di log Go. Log mencatat durasi, tahap kegagalan, dan status HTTP jika tersedia, tanpa menyimpan payload atau URL checkout. Gunakan resend dari dashboard bila delivery webhook gagal. Investigasi event dengan `outcome='needs_review'` melalui metadata `payment_events`. Jika nominal, status, currency, atau ID tidak cocok, kredit tertahan. Jalur ini belum menyediakan override saldo melalui API.
 
 Tes kontensi PostgreSQL tersedia melalui `PAYMENT_TEST_DATABASE_URL=<URL database pengujian> go test ./internal/payments` dari folder backend. Tes membuat dan membersihkan skema terpisah serta membutuhkan izin membuat skema. Unit test memakai contoh signature Svix dan checkout mock. Verifikasi E2E SumoPod memerlukan akun sandbox dan fixture autentik.
 
