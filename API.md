@@ -2,6 +2,8 @@
 
 Status **rancangan MVP**. Path relatif di bawah milik aplikasi ini, kecuali URL lengkap yang ditandai sebagai upstream. Dashboard dan admin berada di `/api/v1`. Gateway SDK memakai `/v1`. Semua auth key dan sesi membutuhkan HTTPS di luar dev lokal.
 
+Host API produksi adalah `https://api.alvaerarouter.biz.id`. Browser pada origin yang dikonfigurasi lewat `AUTH_ORIGIN` dapat mengirim cookie sesi ke `/api/v1` dan membaca respons. Request mutasi tetap mengikuti kontrak Origin dan CSRF di bawah.
+
 ## Format dashboard
 
 Sukses memakai `{"data":{...}}` atau `{"data":[...],"next_cursor":null}` untuk daftar yang dipaginasi. Timestamp ISO 8601 UTC. Field uang `*_idr` (misalnya `amount_idr`) dan `*_microidr` adalah string integer desimal. Token count adalah integer JSON. Path ID internal berupa UUID. Semua request JSON menggunakan `application/json` dengan skema eksplisit dan menolak field asing. Batas ukuran dan rate ada di [SECURITY.md](SECURITY.md).
@@ -81,6 +83,12 @@ Respons header `X-Usage-Id` tersedia setelah usage dibuat dan bisa ditelusuri ke
 
 `GET /healthz` memeriksa proses dan `GET /readyz` memeriksa kesiapan schema/DB. Penyedia opsional dan Redis dinilai per rute sesuai [ARCHITECTURE.md](ARCHITECTURE.md). Health response sederhana berstatus `200` atau `503` tanpa detail internal.
 
+## Mode demo lokal
+
+`AI_MODE=stub` menggunakan mapping `demo-text` dan sertifikasi `stub:demo-text:v1`. Hasil dan token simulasi deterministik. Gateway mengirim `X-Alvaera-AI-Mode: stub`. Harga dan kuota tetap diproses melalui transaksi wallet. `CONTAINER_MODE=stub` memakai template `demo-logger` dan log tindakan berlabel simulasi. Kedua mode memerlukan loopback serta database `PAYMENT_MODE=stub`. AI dan runtime container default ke `disabled`.
+
+`GET /api/v1/dashboard` menyajikan `wallet`, `containers` (jumlah per state), `usage_7d` (tujuh hari kalender UTC hingga hari ini), serta `recent_transactions` (lima entri ledger terakhir).
+
 ## Kontrak provider dan status bukti
 
 | Integrasi | Terverifikasi dari dokumentasi resmi | Bukti sebelum aktivasi |
@@ -89,4 +97,8 @@ Respons header `X-Usage-Id` tersedia setelah usage dibuat dan bisa ditelusuri ke
 | Webhook SumoPod | POST ke URL aplikasi, event `payment.completed`, `payment.failed`, `payment.expired`, dan batas respons 2xx dalam 10 detik. Header `svix-id`, `svix-timestamp`, `svix-signature` tersedia. Vendor juga mendokumentasikan token header, sementara aplikasi memakai verifikasi Svix. | Ambil fixture signed untuk envelope, ID dan format status, nominal/mata uang, redelivery, dan urutan event. Validasi atas raw bytes. [Managed Payment Integration](https://docs.sumopod.com/guides/managed-payment/integrate-managed-payment) · [Svix Go/Gin](https://docs.svix.com/receiving/verifying-payloads/how) |
 | SumoPod AI | Base URL `https://ai.sumopod.com/v1`, upstream `POST /chat/completions`, key akun upstream dalam `Authorization`. | Verifikasi bentuk header auth, alias upstream yang tersedia, pemetaan batas output yang benar-benar dipatuhi, batas input keras dan usage pada setiap model. Verifikasi error definitif dan korelasi ID bila tersedia. `GET /v1/models` AlvaeraRouter menggunakan katalog internal. [SumoPod OpenAI-Compatible API](https://docs.sumopod.com/guides/ai/openai-compatible-api) |
 
-Endpoint upstream lain belum menjadi dependensi MVP. Verifikasi ini berbasis dokumen publik. Pengujian terautentikasi merupakan tugas integrasi di [TASKS.md](TASKS.md).
+Uji terautentikasi pada 11 Desember 2026 membuat checkout QRIS Sandbox Rp10.000 dengan HTTP `201`. Respons memuat `payment_id` dan `payment_link_url` di root. Origin checkout yang teramati adalah `https://sumo.sandbox.pymnt.global`. Respons uji memuat `status=pending`, `amount=10000`, `currency=IDR`, `fee=370`, dan `net_amount=9630`. Angka fee ini adalah observasi satu transaksi. Uji negatif tanpa mengubah metode QRIS mengirim `currency=USD` dan menerima HTTP `400 INVALID_INPUT` dengan pesan mata uang tidak didukung yang menyebut IDR.
+
+SumoPod **Save & Test** menerima HTTP `204` dari Railway dan POST tanpa signature menerima `401 invalid_signature`. Payload dashboard untuk order IDR uji yang selesai memiliki `event_type=payment.completed` di root serta `data.status=completed`, `data.payment_method=qris`, `data.amount=10000`, `data.fee=370`, dan `data.net_amount=9630`. Objek `data` tidak mengandung `currency`. Untuk uji project QRIS Sandbox ini, order yang dibuat sebagai IDR dan penolakan USD mendukung penggunaan fallback IDR saat field absen. Pengujian kredit memakai fixture sintetis berbentuk sama di PostgreSQL. Alur checkout yang dibuat aplikasi dan dikreditkan melalui delivery SumoPod masih perlu diuji di Railway.
+
+Endpoint upstream lain belum menjadi dependensi MVP. Lihat [TASKS.md](TASKS.md) untuk cakupan uji integrasi.

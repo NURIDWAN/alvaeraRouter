@@ -56,3 +56,23 @@ func envOr(key, fallback string) string {
 	}
 	return fallback
 }
+
+func trustedProxies() ([]string, error) {
+	configured := os.Getenv("TRUSTED_PROXY_CIDRS")
+	if configured == "" {
+		return nil, nil
+	}
+	var proxies []string
+	for _, item := range strings.Split(configured, ",") {
+		_, network, err := net.ParseCIDR(strings.TrimSpace(item))
+		if err != nil {
+			return nil, errors.New("TRUSTED_PROXY_CIDRS requires comma-separated CIDRs")
+		}
+		ones, _ := network.Mask.Size()
+		if ones == 0 {
+			return nil, errors.New("TRUSTED_PROXY_CIDRS must not trust all addresses")
+		}
+		proxies = append(proxies, network.String())
+	}
+	return proxies, nil
+}

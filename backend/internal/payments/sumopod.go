@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,7 +19,10 @@ import (
 	"time"
 )
 
-const sandboxCreateURL = "https://api-pay-sandbox.sumopod.com/api/v1/payments"
+const (
+	sandboxCreateURL     = "https://api-pay-sandbox.sumopod.com/api/v1/payments"
+	gatewayCreateTimeout = 8 * time.Second
+)
 
 var (
 	fieldPattern        = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
@@ -61,7 +66,7 @@ func NewSumoPod(config SandboxConfig) (*SumoPod, error) {
 	return &SumoPod{
 		config: config, secret: secret,
 		client: &http.Client{
-			Timeout: 4 * time.Second,
+			Timeout: gatewayCreateTimeout,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -73,7 +78,14 @@ func validEnvelope(value string) bool {
 	return value == "." || fieldPattern.MatchString(value)
 }
 
-func (g *SumoPod) Create(ctx context.Context, order Topup) (Checkout, error) {
+func (g *SumoPod) Create(ctx context.Context, order Topup) (_ Checkout, failure error) {
+	started := time.Now()
+	defer func() {
+		if failure != nil {
+			log.Printf("sumopod create failed order_id=%s duration_ms=%d reason=%s", order.ID, time.Since(started).Milliseconds(), failure)
+		}
+	}()
+
 	// Hanya endpoint dan field request yang dipublikasikan di panduan SumoPod.
 	payload, err := json.Marshal(struct {
 		OrderID  string `json:"order_id"`
@@ -82,28 +94,37 @@ func (g *SumoPod) Create(ctx context.Context, order Topup) (Checkout, error) {
 		Method   string `json:"payment_method_type_code"`
 	}{OrderID: order.ID, Amount: order.AmountIDR, Currency: "IDR", Method: "QRIS"})
 	if err != nil {
-		return Checkout{}, err
+		return Checkout{}, errors.New("request encoding failed")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sandboxCreateURL, bytes.NewReader(payload))
 	if err != nil {
-		return Checkout{}, err
+		return Checkout{}, errors.New("request setup failed")
 	}
 	req.Header.Set("X-Api-Key", g.config.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	res, err := g.client.Do(req)
 	if err != nil {
-		return Checkout{}, err
+		if errors.Is(err, context.DeadlineExceeded) {
+			return Checkout{}, errors.New("upstream request timed out")
+		}
+		return Checkout{}, errors.New("upstream connection failed")
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		// Tanpa kontrak rejection, status create tetap ambigu dan tidak diulang.
-		return Checkout{}, errors.New("unconfirmed sandbox response")
+		return Checkout{}, fmt.Errorf("upstream returned HTTP %d", res.StatusCode)
 	}
 	const limit = 64 << 10
 	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || len(raw) > limit {
-		return Checkout{}, ErrInvalidPayload
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return Checkout{}, errors.New("upstream response body timed out")
+		}
+		return Checkout{}, errors.New("upstream response body read failed")
+	}
+	if len(raw) > limit {
+		return Checkout{}, fmt.Errorf("%w: checkout response exceeds limit", ErrInvalidPayload)
 	}
 	return g.parseCheckout(raw)
 }
@@ -111,23 +132,26 @@ func (g *SumoPod) Create(ctx context.Context, order Topup) (Checkout, error) {
 func (g *SumoPod) parseCheckout(raw []byte) (Checkout, error) {
 	root, err := object(raw)
 	if err != nil {
-		return Checkout{}, err
+		return Checkout{}, fmt.Errorf("%w: checkout response is not a JSON object", ErrInvalidPayload)
 	}
 	fields, err := envelope(root, g.config.CreateEnvelope)
 	if err != nil {
-		return Checkout{}, err
+		return Checkout{}, fmt.Errorf("%w: checkout response envelope is missing or invalid", ErrInvalidPayload)
 	}
 	link := fieldString(fields, "payment_link_url", 2048)
+	if link == "" {
+		return Checkout{}, fmt.Errorf("%w: payment_link_url is missing or invalid", ErrInvalidPayload)
+	}
 	u, err := url.Parse(link)
 	if err != nil || u.User != nil || u.Scheme != "https" || u.Host == "" ||
 		u.Scheme+"://"+strings.ToLower(u.Host) != strings.ToLower(g.config.CheckoutOrigin) {
-		return Checkout{}, ErrInvalidPayload
+		return Checkout{}, fmt.Errorf("%w: checkout URL does not match the configured HTTPS origin", ErrInvalidPayload)
 	}
 	result := Checkout{URL: &link}
 	if g.config.CreatePaymentID != "" {
 		id := fieldString(fields, g.config.CreatePaymentID, 128)
 		if !validPaymentID(id) {
-			return Checkout{}, ErrInvalidPayload
+			return Checkout{}, fmt.Errorf("%w: configured payment ID field is missing or invalid", ErrInvalidPayload)
 		}
 		result.PaymentID = &id
 	}

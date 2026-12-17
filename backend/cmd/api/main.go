@@ -13,10 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"alvaerarouter/backend/internal/dashboard"
 	"alvaerarouter/backend/internal/httpapi"
 	"alvaerarouter/backend/internal/identity"
 	"alvaerarouter/backend/internal/payments"
 	"alvaerarouter/backend/internal/wallet"
+	"alvaerarouter/backend/internal/workload"
 	"alvaerarouter/backend/migrations"
 
 	"github.com/gin-gonic/gin"
@@ -28,13 +30,25 @@ import (
 
 func main() {
 	migrate := flag.Bool("migrate", false, "apply database migrations and exit")
+	admin := flag.Bool("create-admin", false, "create an admin from ADMIN_NAME, ADMIN_EMAIL and password on stdin")
+	check := flag.Bool("check-wallet", false, "verify ledger and holds against wallet balances")
+	review := flag.String("review-usage", "", "resolve a usage under review as an operator")
 	flag.Parse()
-	if err := run(*migrate); err != nil {
+	commands := 0
+	for _, selected := range []bool{*migrate, *admin, *check, *review != ""} {
+		if selected {
+			commands++
+		}
+	}
+	if commands > 1 {
+		log.Fatal("choose one operator command")
+	}
+	if err := run(*migrate, *admin, *check, *review); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(migrate bool) error {
+func run(migrate, admin, check bool, review string) error {
 	dsn, err := postgresURL()
 	if err != nil {
 		return err
@@ -55,6 +69,14 @@ func run(migrate bool) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		return migrations.Apply(ctx, db)
+	}
+
+	if admin {
+		return createAdmin(db)
+	}
+
+	if check || review != "" {
+		return runOperator(db, check, review)
 	}
 
 	origin, csrfKey, secureCookie, err := browserConfig()
@@ -82,8 +104,12 @@ func run(migrate bool) error {
 	}
 
 	router := gin.New()
-	router.Use(gin.Recovery())
-	if err := router.SetTrustedProxies(nil); err != nil {
+	router.Use(gin.Recovery(), httpapi.SecurityHeaders, httpapi.BrowserCORS(origin))
+	proxies, err := trustedProxies()
+	if err != nil {
+		return err
+	}
+	if err := router.SetTrustedProxies(proxies); err != nil {
 		return err
 	}
 	if staticDir := os.Getenv("STATIC_DIR"); staticDir != "" {
@@ -117,6 +143,33 @@ func run(migrate bool) error {
 	}
 	api := router.Group("/api/v1", httpapi.RequestHeaders)
 	auth.Mount(api)
+	(dashboard.HTTP{DB: db, Auth: auth}).Mount(api)
+	aiHTTP, err := configuredAI(db, auth, origin, addr)
+	if err != nil {
+		return err
+	}
+	aiHTTP.MountDashboard(api)
+	aiHTTP.MountGateway(router.Group("/v1", httpapi.RequestHeaders))
+	containerMode := envOr("CONTAINER_MODE", "disabled")
+	if containerMode != "disabled" && containerMode != "stub" {
+		return errors.New("CONTAINER_MODE accepts disabled or stub")
+	}
+	if aiHTTP.Mode == "stub" || containerMode == "stub" {
+		if err := requireLocalStub(origin, addr); err != nil {
+			return err
+		}
+		if paymentService.Mode != payments.Stub {
+			return errors.New("AI and container simulation require PAYMENT_MODE=stub")
+		}
+		modeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := paymentService.BindMode(modeCtx)
+		cancel()
+		if err != nil {
+			return errors.New("simulation requires a migrated database reserved for stub mode")
+		}
+	}
+	containerService := workload.Service{DB: db, Enabled: containerMode == "stub"}
+	(workload.HTTP{Service: containerService, Auth: auth}).Mount(api)
 	paymentHTTP := payments.HTTP{
 		Service: paymentService, Wallet: wallet.Store{DB: db}, Auth: auth, SumoPod: sumopod,
 	}
@@ -134,12 +187,18 @@ func run(migrate bool) error {
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		WriteTimeout:      20 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if aiHTTP.Mode == "stub" {
+		go runMaintenance(ctx, "ai", aiHTTP.Sweep)
+	}
+	if containerService.Enabled {
+		go runContainerWorker(ctx, containerService)
+	}
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {

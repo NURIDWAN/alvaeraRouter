@@ -1,196 +1,100 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Button } from '@/components/ui/button'
-import {
-  login,
-  logout,
-  me,
-  register,
-  type Session,
-} from '@/features/auth/api'
-import { WalletPanel } from '@/features/wallet/WalletPanel'
+import { Logo } from '@/components/gateway/Logo'
+import { lazy, useEffect, useState } from 'react'
+import { DashboardLayout } from '@/components/layout/DashboardLayout'
+import { DashboardContent } from '@/components/layout/DashboardContent'
+import { initialTheme } from '@/components/layout/SiteChrome'
+import { AuthPages, authPaths } from '@/features/auth/AuthPages'
+import { logout, me, type Session } from '@/features/auth/api'
+import { PublicPages } from '@/features/public/PublicPages'
 import { ApiError, apiErrorMessage } from '@/lib/api'
+import { navigate, useRoute } from '@/lib/routes'
 
-type Mode = 'login' | 'register'
-
-const inputClass =
-  'mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900'
+const AdminPages = lazy(() => import('@/features/workspace/AdminPages').then((module) => ({ default: module.AdminPages })))
+const WorkspacePages = lazy(() => import('@/features/workspace/WorkspacePages').then((module) => ({ default: module.WorkspacePages })))
 
 export default function App() {
-  const [mode, setMode] = useState<Mode>('login')
+  const { path, params } = useRoute()
+  const [theme, setTheme] = useState(initialTheme)
   const [session, setSession] = useState<Session | null>(null)
-  const [loadingSession, setLoadingSession] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [checking, setChecking] = useState(true)
+  const [signingOut, setSigningOut] = useState(false)
+  const [registeredEmail, setRegisteredEmail] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const adminRoute = path === '/admin' || path.startsWith('/admin/')
+  const workspaceRoute = path === '/workspace' || path.startsWith('/workspace/')
+  const secureRoute = adminRoute || workspaceRoute
+  const accountAdmin = session?.role === 'admin'
+  const needsLogin = secureRoute && !checking && !session
+  const wrongRole = secureRoute && !!session && adminRoute !== accountAdmin
 
   useEffect(() => {
     const controller = new AbortController()
-
-    // Muat profil ketika halaman dibuka kembali. Cookie sesi tetap dikelola browser.
     void me(controller.signal)
-      .then((profile) => {
-        if (!controller.signal.aborted) setSession(profile)
-      })
+      .then((profile) => { if (!controller.signal.aborted) setSession(profile) })
       .catch((cause: unknown) => {
-        if (controller.signal.aborted) return
-        if (cause instanceof ApiError && cause.status === 401) return
+        if (controller.signal.aborted || cause instanceof ApiError && cause.status === 401) return
         setError(apiErrorMessage(cause))
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingSession(false)
-      })
-
+      .finally(() => { if (!controller.signal.aborted) setChecking(false) })
     return () => controller.abort()
   }, [])
 
-  function switchMode(next: Mode) {
-    setMode(next)
-    setPassword('')
-    setNotice('')
-    setError('')
-  }
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (submitting) return
+  useEffect(() => {
+    if (needsLogin) navigate('/login?next=' + encodeURIComponent(path))
+    else if (wrongRole) navigate(accountAdmin ? '/admin/models' : '/workspace')
+  }, [needsLogin, wrongRole, accountAdmin, path])
 
-    setSubmitting(true)
-    setError('')
-    setNotice('')
-    try {
-      if (mode === 'register') {
-        const profile = await register(name, email, password)
-        // Registrasi selesai tanpa sesi. Pengguna masuk lewat form login.
-        setMode('login')
-        setEmail(profile.email)
-        setName('')
-        setNotice('Akun berhasil dibuat. Silakan masuk.')
-      } else {
-        setSession(await login(email, password))
-      }
-      setPassword('')
-    } catch (cause) {
-      setError(apiErrorMessage(cause))
-    } finally {
-      setSubmitting(false)
+  useEffect(() => { window.scrollTo(0, 0) }, [path])
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try { localStorage.setItem('alvaera-theme', next) } catch {
+      // The choice still applies for the current visit.
     }
   }
 
   async function signOut() {
-    if (!session || submitting) return
-    setSubmitting(true)
+    if (!session || signingOut) return
+    setSigningOut(true)
     setError('')
     try {
       await logout(session.csrf_token)
+      navigate('/login')
       setSession(null)
-      setNotice('Kamu sudah keluar.')
+      setNotice('You signed out.')
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
+        navigate('/login')
         setSession(null)
-        setNotice('Sesi sudah berakhir. Silakan masuk kembali.')
-      } else {
-        setError(apiErrorMessage(cause))
-      }
+        setNotice('Your session expired. Sign in again.')
+      } else setError(apiErrorMessage(cause))
     } finally {
-      setSubmitting(false)
+      setSigningOut(false)
     }
   }
 
-  if (session?.role === 'customer') {
-    return (
-      <main className="min-h-dvh bg-slate-100 px-5 py-8">
-        <div className="mx-auto w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
-          <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
-            <div>
-              <p className="text-sm font-semibold text-slate-600">AlvaeraRouter</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight">Halo, {session.name}</h1>
-            </div>
-            <Button disabled={submitting} onClick={signOut}>
-              {submitting ? 'Sedang keluar…' : 'Keluar'}
-            </Button>
-          </header>
-          {error && <p role="alert" className="mb-4 text-sm text-red-800">{error}</p>}
-          <WalletPanel key={session.id} session={session} />
-        </div>
-      </main>
-    )
+  if (secureRoute) {
+    if (!session || wrongRole) return <main className="pending-page"><div className="brand-loading" role="status"><Logo layout="symbol" decorative />Checking your workspace session…</div></main>
+    return <DashboardLayout path={path} admin={accountAdmin} account={session.name} signingOut={signingOut}
+      onSignOut={() => void signOut()} theme={theme} onToggleTheme={toggleTheme}>
+      {error && <p role="alert" className="gateway-notice text-destructive">{error}</p>}
+      <DashboardContent key={path}>
+        {accountAdmin ? <AdminPages path={path} csrf={session.csrf_token} /> : <WorkspacePages path={path} session={session} theme={theme} onToggleTheme={toggleTheme} />}
+      </DashboardContent>
+    </DashboardLayout>
   }
 
-  const registering = mode === 'register'
-  return (
-    <main className="grid min-h-dvh place-items-center bg-slate-100 px-5 py-12">
-      <section
-        aria-labelledby="auth-title"
-        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white px-6 py-8 shadow-sm sm:px-9"
-      >
-        <p className="text-sm font-semibold text-slate-600">AlvaeraRouter</p>
+  if (authPaths.includes(path)) return <AuthPages key={path} path={path} next={params.get('next') ?? ''} onLogin={(profile) => {
+    setSession(profile)
+    setError('')
+    setNotice('')
+    setRegisteredEmail('')
+  }} sessionError={error} signedOutNotice={params.has('registered') && registeredEmail ? 'Account created. You can now sign in.' : notice}
+  registeredEmail={params.has('registered') ? registeredEmail : ''} onRegistered={setRegisteredEmail} />
 
-        {loadingSession ? (
-          <h1 id="auth-title" className="mt-3 text-2xl font-semibold" role="status">
-            Memeriksa sesi…
-          </h1>
-        ) : session ? (
-          <>
-            <h1 id="auth-title" className="mt-3 text-2xl font-semibold tracking-tight">
-              Halo, {session.name}
-            </h1>
-            <p className="mt-2 break-words text-sm text-slate-600">{session.email}</p>
-            <Button className="mt-6" disabled={submitting} onClick={signOut}>
-              {submitting ? 'Sedang keluar…' : 'Keluar'}
-            </Button>
-          </>
-        ) : (
-          <>
-            <h1 id="auth-title" className="mt-3 text-2xl font-semibold tracking-tight">
-              {registering ? 'Buat akun' : 'Masuk ke akun'}
-            </h1>
-            <form className="mt-6 space-y-4" onSubmit={submit}>
-              {registering && (
-                <div>
-                  <label className="block text-sm font-medium" htmlFor="auth-name">Nama</label>
-                  <input id="auth-name" className={inputClass} autoComplete="name" required
-                    value={name} onChange={(event) => setName(event.target.value)} />
-                </div>
-              )}
-              <div>
-                <label className="block text-sm font-medium" htmlFor="auth-email">Email</label>
-                <input id="auth-email" className={inputClass} type="email" autoComplete="username" required
-                  value={email} onChange={(event) => setEmail(event.target.value)} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium" htmlFor="auth-password">Kata sandi</label>
-                <input id="auth-password" className={inputClass} type="password" required
-                  autoComplete={registering ? 'new-password' : 'current-password'}
-                  aria-describedby={registering ? 'password-hint' : undefined}
-                  value={password} onChange={(event) => setPassword(event.target.value)} />
-                {registering && (
-                  <p id="password-hint" className="mt-2 text-sm text-slate-600">Gunakan 15–128 karakter.</p>
-                )}
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? 'Memproses…' : registering ? 'Daftar' : 'Masuk'}
-              </Button>
-            </form>
-            <div className="mt-5 flex flex-wrap gap-x-2 text-sm text-slate-600">
-              <span>{registering ? 'Sudah punya akun?' : 'Belum punya akun?'}</span>
-              <button
-                type="button"
-                className="font-medium text-slate-900 underline underline-offset-4 focus-visible:outline-2 disabled:opacity-60"
-                disabled={submitting}
-                onClick={() => switchMode(registering ? 'login' : 'register')}
-              >
-                {registering ? 'Masuk' : 'Daftar'}
-              </button>
-            </div>
-          </>
-        )}
-
-        {notice && <p role="status" className="mt-5 text-sm text-emerald-800">{notice}</p>}
-        {error && <p role="alert" className="mt-5 text-sm text-red-800">{error}</p>}
-      </section>
-    </main>
-  )
+  return <PublicPages path={path} params={params} signedIn={Boolean(session)} />
 }

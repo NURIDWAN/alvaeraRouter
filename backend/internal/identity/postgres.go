@@ -34,7 +34,11 @@ type walletRow struct {
 }
 
 func (s PostgresStore) CreateCustomer(ctx context.Context, name, email, hash string) (Profile, error) {
-	user := userRow{Name: name, EmailNormalized: email, PasswordHash: hash, Role: "customer"}
+	return s.createUser(ctx, name, email, hash, "customer")
+}
+
+func (s PostgresStore) createUser(ctx context.Context, name, email, hash, role string) (Profile, error) {
+	user := userRow{Name: name, EmailNormalized: email, PasswordHash: hash, Role: role}
 
 	// Jika pembuatan wallet gagal, transaksi membatalkan pembuatan akun juga.
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -47,7 +51,10 @@ func (s PostgresStore) CreateCustomer(ctx context.Context, name, email, hash str
 		if result.RowsAffected == 0 {
 			return ErrEmailTaken
 		}
-		return tx.Table("wallets").Create(&walletRow{UserID: user.ID}).Error
+		if role == "customer" {
+			return tx.Table("wallets").Create(&walletRow{UserID: user.ID}).Error
+		}
+		return nil
 	})
 	if err != nil {
 		return Profile{}, err

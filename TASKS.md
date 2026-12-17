@@ -1,6 +1,6 @@
 # Tahapan pengembangan AlvaeraRouter
 
-Status **M0, M1, dan M2 sebagian**. Kerangka Go dan React, konfigurasi Compose untuk PostgreSQL dan Redis, serta alur auth customer sudah tersedia. Bootstrap admin dan verifikasi end-to-end masih terbuka. P0 membuka alur inti, P1 menyelesaikan skenario demo dan hardening. Uji kontrak eksternal dapat berjalan segera sesudah bootstrap dan tidak menghambat penggunaan stub selama pengembangan lokal.
+Status **alur demo lokal tersedia dengan simulasi**. Auth customer, bootstrap admin, CI, katalog dan versi harga, API key, wallet dan QRIS stub, billing AI stub, antrean container stub, dan dashboard sudah diimplementasikan. Status integrasi penuh mengikuti bukti V1–V3. P0 membuka alur inti. P1 menyelesaikan penerimaan dan hardening.
 
 | ID | Prioritas | Dependensi | Pekerjaan dan hasil yang dapat diperiksa |
 | --- | --- | --- | --- |
@@ -17,6 +17,67 @@ Status **M0, M1, dan M2 sebagian**. Kerangka Go dan React, konfigurasi Compose u
 | M7 | P1 | M6 | Jalankan matriks penerimaan, dokumentasikan cara operator menangani event dan hold tertahan, set fail-closed per fitur, uji restore DB dan cek invariant saldo. Catat mode integrasi dan batas demo yang benar-benar diuji. Demo integrasi penuh juga memerlukan V1, V2, V3 lulus. |
 
 Jalur saldo dan AI berjalan dari M0 → M1 → M2 serta M4 → M5. Container dapat dikerjakan setelah M1 karena kuotanya terpisah dari billing. M6 menggabungkan semua alur pengguna. Jalankan pengujian risiko sesuai tahap, tanpa menunggu hardening akhir.
+
+### Verifikasi UI M6
+
+Frontend mengadaptasi layout, kartu, dan tabel Shadcn Dashboard React/Vite dari revisi `6f99c0b`. Dependensi tambahan terkunci di `frontend/package-lock.json`, yaitu `lucide-react@1.26.0` dan `tailwind-merge@3.6.0`. Lisensi MIT tersedia di `frontend/LICENSE.shadcn-dashboard` dan atribusi tampil di halaman auth dan dashboard. [Revisi template](https://github.com/shadcndashboard/shadcndashboard/commit/6f99c0b04b7169f9ef12dc99946bc4faaeb40b9b)
+
+- Lulus `npm ci`, `npm run lint`, `npm run typecheck`, dan `npm run build`.
+- Lulus uji Chromium pada desktop 1280 px dan ponsel 390 px dengan frontend hasil build dan backend Go, PostgreSQL, serta Redis lokal. Uji mencakup navigasi per peran, keyboard dan pemulihan fokus menu, tema gelap dan terang, tabel yang dapat digulir, daftar, login, refresh sesi, dan logout.
+- Lulus top up stub dan pemeriksaan saldo/ledger, pembuatan dan pencabutan API key, chat SDK dengan replay, lifecycle dan log container stub, serta pembuatan provider, model, dan versi harga oleh admin. Verifikasi deploy dan integrasi live mengikuti matriks V1–V3.
+- Ringkasan menampilkan saldo tersedia, statistik dari API, dan akses cepat. Roadmap customer menjelaskan tahap verifikasi QRIS, SumoPod AI, dan Docker serta menautkan ke layar yang sudah tersedia. Status Roadmap merujuk pada V1–V3 dan bersifat informasional.
+- Lulus regresi Chromium pada desktop 1440 px dan ponsel 390 px, termasuk detail Roadmap via keyboard, fokus saat pindah halaman, dan pemuatan modul layar saat pertama dibuka. JavaScript utama hasil build turun dari 88,93 kB menjadi 84,22 kB gzip.
+
+## Sisa pekerjaan menuju demo integrasi
+
+| Prioritas | Tugas yang masih terbuka | Bukti selesai |
+| --- | --- | --- |
+| P0 | V1 dan M2 sandbox | Checkout dari UI pada lingkungan uji, bayar, webhook asli mengkredit nominal bruto sekali, lalu resend. Rekam referensi dan hasil yang sudah direduksi. |
+| P0 | V2 dan M5 upstream | Sertifikasi satu model teks memakai akun operator dan budget terbatas. Implementasikan dan aktifkan adapter SumoPod AI setelah batas input/output serta usage terbukti. Jalankan ulang penerimaan billing dengan adapter tersebut. |
+| P0 | V3 dan M3 Docker | Siapkan VM Linux terpisah, verifikasi rootless, mTLS, cgroup, jaringan dan disk, lalu sambungkan adapter Docker dan ulangi lifecycle di VM. Stub saat ini memakai simulasi state persisten dalam PostgreSQL. |
+| P1 | M0, M6, dan M7 di host demo | Jalankan workflow CI pada remote, smoke test sesi HTTPS melalui origin Railway dan Vercel, verifikasi forwarding IP berdasarkan CIDR proxy yang diketahui, lalu jalankan seluruh skenario PRD pada host demo. |
+
+## Demo MVP lokal
+
+1. Siapkan PostgreSQL dan Redis sesuai langkah di bawah. Buat database khusus simulasi dan arahkan `DATABASE_URL` atau `POSTGRES_DB` ke sana. Jalankan migrasi. Gunakan origin loopback dan set `PAYMENT_MODE=stub`, `AI_MODE=stub`, dan `CONTAINER_MODE=stub`. Isi `AUTH_CSRF_KEY`, `AI_KEY_DIGEST_KEY`, `AI_FINGERPRINT_KEY`, dan `AI_REPLAY_KEY` dengan hasil terpisah dari `openssl rand -hex 32`. Startup simulasi mengikat database ke mode stub. Satu proses Go dapat menyajikan SPA melalui `STATIC_DIR` atau memakai Vite dengan proxy.
+2. Buat admin dari folder `backend/` setelah migrasi. Gunakan input tersembunyi di terminal Bash berikut. Secret diteruskan melalui stdin proses.
+   ```bash
+   read -r -s -p 'Kata sandi admin: ' alvaera_admin_password
+   printf '\n'
+   printf '%s\n' "$alvaera_admin_password" | ADMIN_NAME='Admin Demo' ADMIN_EMAIL='admin@example.test' go run ./cmd/api -create-admin
+   unset alvaera_admin_password
+   ```
+3. Masuk sebagai admin, tambah provider, lalu tambah alias model dengan mapping `demo-text`. Buat versi harga, misalnya `1000000` mikro-IDR per satu juta token masing-masing untuk input dan output. Aktifkan model. Harga versi berikutnya hanya berlaku untuk request baru.
+4. Masuk sebagai customer, buka Wallet, buat top up dan simulasikan pembayaran. Buka **Akses AI**, buat key, lalu panggil SDK di bawah. Untuk menguji replay, ulangi request yang sama dengan key idempotensi yang sama. Buka kembali riwayat penggunaan dan transaksi, lalu coba setelah mencabut API key.
+5. Buka **Container**, pilih template **Demo logger (simulasi)**, lalu deploy, lihat log, stop, start, restart, dan hapus. Gunakan akun customer kedua untuk mengecek bahwa URL detail dan log akun pertama mengembalikan `404`.
+
+Contoh SDK Node memakai `openai@7.72.0` dan key customer dari environment lokal. [OpenAI Node SDK](https://github.com/openai/openai-node/releases/tag/v7.72.0)
+
+```js
+import OpenAI from 'openai'
+
+const client = new OpenAI({
+  apiKey: process.env.ALVAERA_CUSTOMER_KEY,
+  baseURL: 'http://127.0.0.1:8080/v1',
+  maxRetries: 0,
+})
+const models = await client.models.list()
+const model = models.data[0].id
+const completion = await client.chat.completions.create(
+  { model, messages: [{ role: 'user', content: 'Halo' }] },
+  { headers: { 'Idempotency-Key': 'demo-chat-01' } },
+)
+console.log(completion.usage)
+```
+
+## Pemeriksaan operator
+
+- Jalankan `go run ./cmd/api -check-wallet` melalui konfigurasi DB yang sesuai. Perintah membandingkan ledger dengan saldo dan hold aktif dengan saldo tertahan. Untuk uji restore, dump database simulasi, pulihkan ke database sementara, arahkan perintah tersebut ke hasil restore, lalu ulangi smoke test readiness.
+- Untuk AI `needs_review`, tentukan `OPERATOR_ID` dan `OPERATOR_REASON` yang menjelaskan bukti. Jalankan `OPERATOR_ACTION=release go run ./cmd/api -review-usage <usage-id>` jika bukti biaya tidak tersedia. Gunakan `OPERATOR_ACTION=settle` disertai `USAGE_INPUT_TOKENS` dan `USAGE_OUTPUT_TOKENS` hanya jika usage otoritatif tersedia. Transisi, hold, ledger, dan audit disimpan bersama.
+- Untuk payment `needs_review` atau order `create_unknown`, cocokkan order ID, payment ID, status, dan nominal di dashboard sandbox. Minta resend delivery yang sah apabila tersedia. Ketidaksesuaian tetap harus ditinjau operator. Jalur review tidak mengubah saldo lewat SQL.
+- CI memakai `actions/checkout@v6`, `actions/setup-go@v6` dari `go.mod`, dan `actions/setup-node@v6` dengan Node `24.16.0`. Tes integrasi lokal dapat dijalankan dengan `PAYMENT_TEST_DATABASE_URL` dan `MVP_TEST_REDIS_ADDR` yang menunjuk layanan pengujian. [GitHub Actions untuk Go](https://docs.github.com/en/actions/tutorials/build-and-test-code/go) · [setup-node v6](https://github.com/actions/setup-node/tree/v6)
+
+Verifikasi lokal mencakup startup dengan database kosong, dua kali migrasi, alur auth dua customer dan admin, pembayaran simulasi, webhook sandbox sintetis, perubahan harga, replay AI, kontensi saldo, pemulihan hold, dan kuota container paralel. Smoke test Chromium dan OpenAI Node SDK memakai binary Go dan SPA hasil build. Backup PostgreSQL simulasi dipulihkan ke database sementara dan diperiksa dengan `-check-wallet`.
 
 ## Menjalankan kerangka lokal
 
@@ -52,7 +113,7 @@ Buka `http://127.0.0.1:5173`, pilih **Daftar**, isi form, lalu masuk dengan emai
 
 Urutan baca kode untuk mempelajari alur adalah `frontend/src/App.tsx`, `frontend/src/features/auth/api.ts`, `backend/internal/identity/http.go`, `service.go`, `password.go`, lalu `postgres.go`. Migrasi awal ada di `backend/migrations/0001_identity.sql`. [GORM transactions](https://gorm.io/docs/transactions.html) · [Argon2id Go](https://pkg.go.dev/golang.org/x/crypto/argon2) · [Go Redis](https://redis.io/docs/latest/develop/clients/go/)
 
-Verifikasi backend dengan `go vet ./...`, `go test ./...`, dan `go build ./...`. Verifikasi frontend dengan `npm run lint` dan `npm run build`. Lint, typecheck, build frontend, dan konfigurasi Compose sudah lulus. Pengunduhan modul Go dari sandbox dan akses Docker daemon tertahan. Jalankan `go mod tidy` dari lingkungan dengan akses registry Go untuk mengisi `go.sum`.
+Verifikasi backend dengan `go vet ./...`, `go test ./...`, dan `go build ./...`. Verifikasi frontend dengan `npm run lint` dan `npm run build`. Lint, typecheck, build frontend, dan konfigurasi Compose diperiksa terpisah. `backend/go.sum` dan `frontend/package-lock.json` sudah tersedia di repo.
 
 ## Hot reload saat pengembangan
 
@@ -85,7 +146,7 @@ docker compose ps
 
 Jika port host bentrok, ubah `POSTGRES_HOST_PORT` atau `REDIS_HOST_PORT` di `.env`. Service Compose yang berada pada jaringan yang sama dapat memakai `postgres:5432` dan `redis:6379`. Gunakan `docker compose stop postgres redis` untuk menghentikan layanan dan mempertahankan data.
 
-Konfigurasi Compose sudah tervalidasi, termasuk sintaks healthcheck. Uji startup tertahan karena sesi mengembalikan `permission denied` saat mengakses Docker daemon. Koneksi Go dan migrasi aplikasi masih tercatat pada M0.
+Konfigurasi Compose telah divalidasi. Tes aplikasi dari database kosong menggunakan PostgreSQL sementara dan migrasi yang sama dengan deployment.
 
 ## Uji deploy di Railway
 
@@ -105,6 +166,12 @@ PAYMENT_MODE=disabled
 ```
 
 Untuk domain kustom, isi `AUTH_ORIGIN` dengan URL HTTPS yang dipakai browser tanpa garis miring penutup. Service mendengarkan `PORT` dari Railway. Setelah deploy aktif, buka `/readyz` dan pastikan status HTTP 200. Dari halaman utama, coba daftar, login, refresh sesi, dan lihat saldo wallet. Untuk uji ini gunakan akun sintetis. Image mematok Node 24.16.0, Go 1.27.4, dan Debian 12.15-slim. [Dockerfile Railway](https://docs.railway.com/builds/dockerfiles) · [PostgreSQL Railway](https://docs.railway.com/databases/postgresql) · [Redis Railway](https://docs.railway.com/databases/redis)
+
+## Frontend di Vercel
+
+1. Impor `NURIDWAN/alvaeraRouter` di Vercel. Pilih root directory `frontend` dan branch yang memuat `frontend/vercel.mjs`. Gunakan `https://www.alvaerarouter.biz.id` sebagai domain produksi kanonis. [Deployment Git di Vercel](https://vercel.com/docs/git)
+2. Pada service Go produksi di balik `https://api.alvaerarouter.biz.id`, set `AUTH_ORIGIN=https://www.alvaerarouter.biz.id` dan deploy backend. Pastikan `GET /readyz` membalas HTTP 200 dan preflight `OPTIONS /api/v1/auth/login` dari domain kanonis membalas HTTP 204 dengan origin dan kredensial CORS yang sesuai.
+3. Set `VITE_DIRECT_API=true` pada Vercel Production, lalu deploy frontend dan verifikasi request browser ke host API, daftar, login, refresh sesi, lihat saldo wallet, dan logout. Pengguna perlu login ulang agar browser menyimpan cookie pada host API. Secara default frontend memakai URL relatif, dan `API_PROXY_TARGET` dapat mengarahkan rewrite di `frontend/vercel.mjs`. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
 
 ## Mencoba wallet dan payment
 
@@ -126,9 +193,23 @@ Untuk mencoba **Save & Test** sebelum checkout siap, isi `SUMOPOD_WEBHOOK_SECRET
 
 Untuk sandbox, salin project key, signing secret, dan origin checkout yang dikonfirmasi. Tentukan `SUMOPOD_CREATE_ENVELOPE` dan `SUMOPOD_WEBHOOK_ENVELOPE` sebagai nama object pembungkus, atau `.` jika field berada di root. Isi `SUMOPOD_WEBHOOK_EVENT_FIELD` dengan field tipe event di root. Jika respons create memiliki ID payment yang telah diverifikasi, isi juga `SUMOPOD_CREATE_PAYMENT_ID_FIELD`. Konfirmasi dari fixture bahwa `amount` adalah nominal IDR kotor dan status sesuai tipe event. Biarkan `SUMOPOD_WEBHOOK_IMPLICIT_IDR=false` kecuali ada bukti proyek sandbox menjamin IDR saat field currency absen. Daftarkan URL HTTPS aplikasi yang memang dialokasikan untuk demo sandbox pada `/api/v1/webhooks/sumopod`. Aktifkan `PAYMENT_MODE=sandbox` setelah konfigurasi dan kontrak tersebut sesuai. [SumoPod payment create](https://docs.sumopod.com/guides/managed-payment/create-managed-payment) · [SumoPod webhook](https://docs.sumopod.com/guides/managed-payment/integrate-managed-payment)
 
-Untuk order ambigu, cari ID top up sebagai order ID di dashboard sandbox. Gunakan resend dari dashboard bila delivery webhook gagal. Investigasi event dengan `outcome='needs_review'` melalui metadata `payment_events`. Jika nominal, status, currency, atau ID tidak cocok, kredit tertahan. Jalur ini belum menyediakan override saldo melalui API.
+Konfigurasi untuk uji project QRIS Sandbox yang diverifikasi ada di bawah. Masukkan di **Railway → alvaeraRouter → Variables** bersama Project API Key dan Signing Secret sandbox yang sudah disimpan. Setelah deploy, buat order baru lewat wallet, selesaikan di checkout sandbox, periksa delivery `204`, dan pastikan saldo bertambah sebesar nominal order sekali. [Bukti uji](API.md#kontrak-provider-dan-status-bukti)
+
+```dotenv
+PAYMENT_MODE=sandbox
+SUMOPOD_CHECKOUT_ORIGIN=https://sumo.sandbox.pymnt.global
+SUMOPOD_CREATE_ENVELOPE=.
+SUMOPOD_CREATE_PAYMENT_ID_FIELD=payment_id
+SUMOPOD_WEBHOOK_EVENT_FIELD=event_type
+SUMOPOD_WEBHOOK_ENVELOPE=data
+SUMOPOD_WEBHOOK_IMPLICIT_IDR=true
+```
+
+Untuk order ambigu, cari ID top up sebagai order ID di dashboard sandbox. Cari juga `sumopod create failed` dengan ID tersebut di log Go. Log mencatat durasi, tahap kegagalan, dan status HTTP jika tersedia, tanpa menyimpan payload atau URL checkout. Gunakan resend dari dashboard bila delivery webhook gagal. Investigasi event dengan `outcome='needs_review'` melalui metadata `payment_events`. Jika nominal, status, currency, atau ID tidak cocok, kredit tertahan. Jalur ini belum menyediakan override saldo melalui API.
 
 Tes kontensi PostgreSQL tersedia melalui `PAYMENT_TEST_DATABASE_URL=<URL database pengujian> go test ./internal/payments` dari folder backend. Tes membuat dan membersihkan skema terpisah serta membutuhkan izin membuat skema. Unit test memakai contoh signature Svix dan checkout mock. Verifikasi E2E SumoPod memerlukan akun sandbox dan fixture autentik.
+
+Pada 13 Desember 2026, Railway `/readyz` mengembalikan `200` dan webhook tanpa signature mengembalikan `401 invalid_signature`. Registrasi dan login akun uji melalui Vercel lulus. Endpoint `/api/v1/payment-config` mengembalikan `mode=disabled`, sehingga checkout sandbox dari aplikasi masih tertunda. Pada PostgreSQL sementara, `go test -race -count=1 -v ./internal/payments` lulus, termasuk kredit gross Rp10.000 tepat sekali dari fixture QRIS bertanda tangan dan pengiriman ulang sintetis.
 
 ## Matriks penerimaan
 

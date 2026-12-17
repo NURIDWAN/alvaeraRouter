@@ -1,17 +1,138 @@
 @import "tailwindcss";
+@import "./gateway.css";
 
-:root {
-  --primary: var(--color-slate-900);
-  --primary-foreground: var(--color-white);
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("./assets/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
 }
 
 @theme inline {
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning-surface: var(--warning-surface);
+}
+
+@theme {
+  --breakpoint-sm: 36rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 90rem;
+  --breakpoint-2xl: 120rem;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #03080a;
+  --foreground: #fcfcfe;
+  --card: #080d0f;
+  --muted: #101a20;
+  --muted-foreground: #9fa1a3;
+  --primary: #c8ff00;
+  --primary-foreground: #03080a;
+  --accent: #1b260d;
+  --accent-foreground: #c8ff00;
+  --border: #fcfcfe14;
+  --control-border: #536068;
+  --ring: #60a5fa;
+  --sidebar: #080d0f;
+  --destructive: #fb7185;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --warning-surface: #2f2610;
+  --chart-input: #0065de;
+  --chart-output: #c8ff00;
+  --information: #60a5fa;
+  --shadow-panel: 0 1px 5px #0004;
+  --radius-control: 8px;
+  --radius-panel: 8px;
+  --size-micro: 0.6875rem;
+  --size-label: 0.75rem;
+  --size-small: 0.875rem;
+  --size-body: 1rem;
+  --size-section: 1.25rem;
+  --size-display: 4.5rem;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --public-gutter: 44px;
+  --workspace-gutter: 32px;
+  --sidebar-width: 230px;
+  --header-public: 69px;
+  --header-workspace: 65px;
+  --duration-fast: 150ms;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f7f8f7;
+  --foreground: #141b16;
+  --card: #fff;
+  --muted: #e8eee9;
+  --muted-foreground: #49564d;
+  --primary: #496300;
+  --primary-foreground: #fff;
+  --accent: #e6f0ce;
+  --accent-foreground: #3a5200;
+  --border: #cad5cc;
+  --control-border: #738079;
+  --ring: #235eb0;
+  --sidebar: #fff;
+  --destructive: #a01739;
+  --success: #08764d;
+  --warning: #735100;
+  --warning-surface: #fff3d5;
+  --information: #235eb0;
+  --shadow-panel: 0 1px 3px #10241812;
 }
 
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 antialiased;
-  }
+  body { @apply bg-background text-foreground antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  :where(button:not(:disabled)) { cursor: pointer; }
+  button:disabled { cursor: default; }
+  input[type='checkbox'] { accent-color: var(--primary); }
+}
+
+@media (max-width: 63.999rem) {
+  :root { --public-gutter: 24px; --workspace-gutter: 24px; }
+}
+
+@media (min-width: 64rem) and (max-width: 75rem) {
+  :root { --sidebar-width: 200px; --workspace-gutter: 24px; }
+}
+
+@media (max-width: 47.999rem) {
+  :root { --public-gutter: 16px; --workspace-gutter: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-fast: 0ms; }
 }

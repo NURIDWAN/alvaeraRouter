@@ -60,4 +60,4 @@ Proses lock record, bind atau cocokkan payment ID sandbox yang unique, cek order
 
 ## Urutan migrasi
 
-M1 membuat tabel identity dan wallet. M2 menambah top up, payment event, dan ledger dengan tipe awal `topup_credit`. M3 menambah container dan operasi. M4 menambah katalog dan audit. M5 menambah usage dan hold serta memperluas ledger dengan tipe `ai_debit` dan FK usage. Pasang constraint dan indeks yang sesuai sebelum setiap jalur mutasi diaktifkan. Tes migrasi memakai PostgreSQL dari konfigurasi Compose yang dipin.
+Migrasi `0001` membuat identity dan wallet, lalu `0002` menambah payment dan ledger kredit. `0003` membuat katalog AI, API key, dan audit. `0004` menambah usage dan hold serta memperluas ledger untuk debit AI. `0005` membuat resource dan antrean operasi container. Stub container menyelesaikan klaim dan perubahan state dalam transaksi yang sama karena tidak ada efek eksternal. Adapter VM tetap memerlukan klaim durabel sebelum panggilan runtime.

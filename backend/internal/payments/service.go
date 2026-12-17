@@ -92,7 +92,7 @@ func (s Service) Create(ctx context.Context, owner, key string, amount int64) (T
 	}
 
 	// Order sudah tercatat sebelum call eksternal. Simpan hasil walau browser putus.
-	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatewayCreateTimeout)
 	checkout, gatewayErr := s.Gateway.Create(callCtx, order)
 	cancel()
 
@@ -140,6 +140,10 @@ func (s Service) claim(ctx context.Context, owner, key string, amount int64) (To
 		return tx.Table("topups").Create(&order).Error
 	})
 	return order, created, err
+}
+
+func (s Service) BindMode(ctx context.Context) error {
+	return s.DB.WithContext(ctx).Transaction(s.ensureMode)
 }
 
 func (s Service) ensureMode(tx *gorm.DB) error {

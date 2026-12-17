@@ -27,6 +27,7 @@ export type Transaction = {
   delta_microidr: string
   balance_after_microidr: string
   topup_id: string | null
+  usage_id: string | null
   created_at: string
 }
 
@@ -57,7 +58,7 @@ export async function createTopup(amount: string, key: string, csrf: string) {
       'X-CSRF-Token': csrf,
     },
     body: JSON.stringify({ amount_idr: amount }),
-  })
+  }, 22_000)
   return response.data
 }
 
