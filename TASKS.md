@@ -213,6 +213,8 @@ Pada 13 Desember 2026, Railway `/readyz` mengembalikan `200` dan webhook tanpa s
 
 Pada 18 Desember 2026, Wallet melalui Vercel melaporkan mode `sandbox`, tetapi create checkout Rp10.000 mengembalikan `202 create_unknown`. Uji lokal dengan origin lama menghasilkan penolakan tautan. Setelah origin lokal disesuaikan, Wallet menerima `201 pending` dan Chromium membuka halaman QRIS yang menyediakan kontrol **Click here to simulate your payment**. Gunakan kontrol tersebut pada order sandbox untuk uji delivery dan resend setelah konfigurasi host demo diperbarui. [Progres demo](prd-mvp-demo.md#progres-18-desember-2026)
 
+Pada uji berikutnya, backend demo di EC2 diperbarui ke origin checkout baru. Chromium membuat order Rp10.000 dari Wallet Vercel, membuka checkout SumoPod, dan menyelesaikan simulasi pembayaran. PostgreSQL mencatat satu `payment.completed` dengan hasil `applied` dan satu `topup_credit` sebesar 10.000.000.000 mikro-IDR. Setelah EC2 beralih ke commit `c11d0f6`, `/readyz`, preflight CORS dari origin Vercel, login/logout langsung via browser, dan pemeriksaan wallet pada host lulus. Resend resmi dari dashboard SumoPod masih menunggu akses. [Panduan resend](https://docs.sumopod.com/guides/managed-payment/integrate-managed-payment)
+
 ## Matriks penerimaan
 
 | Area | Bukti minimum |
