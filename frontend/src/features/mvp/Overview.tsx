@@ -31,6 +31,7 @@ export function Overview() {
       <Card className="usage-breakdown"><p className="eyebrow">Last 7 days</p><h2>Usage breakdown</h2>
         <dl><div><dt>Input tokens</dt><dd>{metrics ? digits.format(metrics.input_tokens) : '–'}</dd></div>
           <div><dt>Output tokens</dt><dd>{metrics ? digits.format(metrics.output_tokens) : '–'}</dd></div>
+          <div><dt>Total credits</dt><dd>{summary.data ? idr(summary.data.wallet.balance_microidr) : '–'}</dd></div>
           <div><dt>Available credits</dt><dd>{summary.data ? idr(summary.data.wallet.available_microidr) : '–'}</dd></div></dl>
       </Card>
     </div>

@@ -197,7 +197,7 @@ Konfigurasi untuk uji project QRIS Sandbox yang diverifikasi ada di bawah. Masuk
 
 ```dotenv
 PAYMENT_MODE=sandbox
-SUMOPOD_CHECKOUT_ORIGIN=https://sumo.sandbox.pymnt.global
+SUMOPOD_CHECKOUT_ORIGIN=https://pay-sandbox.sumopod.com
 SUMOPOD_CREATE_ENVELOPE=.
 SUMOPOD_CREATE_PAYMENT_ID_FIELD=payment_id
 SUMOPOD_WEBHOOK_EVENT_FIELD=event_type
@@ -210,6 +210,8 @@ Untuk order ambigu, cari ID top up sebagai order ID di dashboard sandbox. Cari j
 Tes kontensi PostgreSQL tersedia melalui `PAYMENT_TEST_DATABASE_URL=<URL database pengujian> go test ./internal/payments` dari folder backend. Tes membuat dan membersihkan skema terpisah serta membutuhkan izin membuat skema. Unit test memakai contoh signature Svix dan checkout mock. Verifikasi E2E SumoPod memerlukan akun sandbox dan fixture autentik.
 
 Pada 13 Desember 2026, Railway `/readyz` mengembalikan `200` dan webhook tanpa signature mengembalikan `401 invalid_signature`. Registrasi dan login akun uji melalui Vercel lulus. Endpoint `/api/v1/payment-config` mengembalikan `mode=disabled`, sehingga checkout sandbox dari aplikasi masih tertunda. Pada PostgreSQL sementara, `go test -race -count=1 -v ./internal/payments` lulus, termasuk kredit gross Rp10.000 tepat sekali dari fixture QRIS bertanda tangan dan pengiriman ulang sintetis.
+
+Pada 18 Desember 2026, Wallet melalui Vercel melaporkan mode `sandbox`, tetapi create checkout Rp10.000 mengembalikan `202 create_unknown`. Uji lokal dengan origin lama menghasilkan penolakan tautan. Setelah origin lokal disesuaikan, Wallet menerima `201 pending` dan Chromium membuka halaman QRIS yang menyediakan kontrol **Click here to simulate your payment**. Gunakan kontrol tersebut pada order sandbox untuk uji delivery dan resend setelah konfigurasi host demo diperbarui. [Progres demo](prd-mvp-demo.md#progres-18-desember-2026)
 
 ## Matriks penerimaan
 

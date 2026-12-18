@@ -40,9 +40,10 @@ jobs:
       - run: go test -race ./...
       - name: Smoke test from empty database
         env:
-          AUTH_CSRF_KEY: 754bde820a3637a7b689b9bd686289314eb6b6f95412a360e13c4a9e8de0f45c0
           PAYMENT_MODE: disabled
         run: |
+          AUTH_CSRF_KEY=$(openssl rand -hex 32)
+          export AUTH_CSRF_KEY
           go build -o /tmp/alvaera-ci ./cmd/api
           /tmp/alvaera-ci -migrate
           /tmp/alvaera-ci -migrate
